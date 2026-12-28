@@ -5,6 +5,11 @@
 .*
 # Re-include .gitignore so it can be tracked
 !.gitignore
+# Re-include GitHub Actions workflows
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
+!.github/workflows/*.yaml
 
 # --- ANDROID / GRADLE ---
 .gradle/
@@ -31,6 +36,14 @@ kotlin-daemon-embeddable-*.jar
 # --- LOGS ---
 logcat.txt
 *.log
+
+# --- EXCLUDED ASSETS & DUMPS ---
+output.zip
+pepk.jar
+radio_rock_page.html
+radiorock_official.html
+radiorock_tv_player.html
+.artifacts/
 
 # --- SENSITIVE DATA ---
 *.jks

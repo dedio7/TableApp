@@ -13,50 +13,50 @@ Transform your phone into a gorgeous dashboard widget with weather and news.
 ## Descrizione Completa / Full Description
 
 ### Italian (max 4000 caratteri)
-DailyPulse è la dashboard intelligente ed elegante progettata per valorizzare lo schermo del tuo dispositivo Android. Che tu stia caricando il telefono sulla scrivania o lo stia usando come screensaver da comodino, DailyPulse ti offre a colpo d'occhio tutte le informazioni essenziali di cui hai bisogno in un design mozzafiato basato su Material 3.
+DailyPulse è la dashboard elegante progettata per valorizzare lo schermo del tuo dispositivo Android. Che tu stia caricando il telefono sulla scrivania o lo stia usando come screensaver da comodino, DailyPulse ti offre a colpo d'occhio tutte le informazioni essenziali in un design basato su Material 3.
 
 Caratteristiche principali:
 
-* **Varietà di Orologi Esclusivi:** Scegli tra stili Digitali, Analogici, Orologi Flip vintage, indicatori Nixie retrò, stile Pixel retrò, orologio a parole (Word clock) o l'innovativo Orologio Binario. Trova il look perfetto per il tuo stile.
-* **Meteo in Tempo Reale:** Ricevi previsioni meteo locali sempre aggiornate tramite integrazione con Open-Meteo, complete di temperature minime/massime e velocità del vento.
-* **Sincronizzazione Calendario:** Visualizza e gestisci i tuoi eventi del calendario direttamente dalla dashboard. L'app si interfaccia in modo sicuro con il calendario di sistema Android, mantenendo sincronizzati i tuoi impegni.
-* **Notizie Flash (RSS Feed):** Rimani informato con il ticker delle notizie a scorrimento. Aggiungi i tuoi feed RSS preferiti per non perdere mai le notizie importanti.
-* **Spotify & Controllo Media:** Gestisci la tua musica preferita direttamente dallo schermo. Visualizza la traccia in riproduzione, l'artista e controlla la riproduzione (play, pausa, traccia successiva).
-* **Screensaver Interattivo (Daydream):** Configura DailyPulse come screensaver di sistema Android. Si attiverà automaticamente quando il dispositivo è inserito in una dock o in carica.
-* **Sfondi Animati Reattivi:** Rilassati con sfondi animati dinamici che reagiscono a micro-ritmi e transizioni temporali.
-* **Citazioni Ispiratrici:** Inizia la giornata con il piede giusto grazie a un widget dedicato alle citazioni motivazionali giornaliere.
-* **Strumenti Utili:** Include un timer/cronometro integrato e monitoraggio dettagliato del livello e dello stato della batteria.
+* **Varietà di Orologi:** Scegli tra stili Digitali, Analogici, Flip vintage, Nixie retrò, Pixel, orologio a parole (Word clock) e Orologio Binario/BCD, più l'orologio mondiale.
+* **Meteo:** Previsioni meteo locali aggiornate tramite Open-Meteo (temperature, percepita, umidità, vento e previsioni orarie/7 giorni) con selezione manuale della città o posizione approssimativa opzionale.
+* **Calendario:** Visualizza, crea, modifica ed elimina i tuoi eventi direttamente dalla dashboard tramite il Calendar Provider di sistema Android.
+* **Notizie (RSS Feed & News Visive):** Rimani informato con il ticker delle notizie a scorrimento e il widget news visive basati su feed RSS pubblici configurabili.
+* **Controllo Media, Testi & Web Radio:** Visualizza traccia e artista in riproduzione e controlla la riproduzione (play, pausa, traccia successiva) tramite MediaSession Android. Include anche widget opzionali per testi sincronizzati (LRCLIB) e web radio.
+* **Screensaver Interattivo (Daydream):** Configura DailyPulse come screensaver di sistema Android quando il dispositivo è in dock o in carica.
+* **Sfondi Animati & Modalità Notte:** Sfondi dinamici, protezione anti burn-in e modalità notte programmabile che segue l'orario impostato.
+* **Altri Strumenti:** Citazione del giorno, Discovery, Accadde Oggi, countdown eventi, timer/Pomodoro, stato batteria e utilizzo reale di RAM di sistema e memoria dell'app.
 
 Privacy e Sicurezza:
-DailyPulse rispetta totalmente la tua privacy.
-* Nessun account richiesto
-* Nessun dato raccolto, venduto o condiviso con terze parti
-* Tutte le impostazioni e le preferenze vengono salvate localmente sul dispositivo
-* I dati di posizione per il meteo e i dettagli del calendario vengono elaborati esclusivamente sul dispositivo e non vengono memorizzati su server esterni.
+DailyPulse non richiede account e non raccoglie dati su server propri.
+* Nessun account richiesto, nessun SDK pubblicitario, analytics o tracking.
+* Impostazioni e preferenze sono salvate localmente sul dispositivo (escluse dal backup cloud automatico).
+* Gli eventi del calendario sono letti e modificati localmente tramite il Calendar Provider Android e non vengono inviati da DailyPulse a server esterni.
+* L'accesso alle notifiche serve esclusivamente per collegarsi a `MediaSessionManager` e leggere i metadati multimediali attivi; il contenuto delle notifiche non viene letto né memorizzato.
+* Quando abiliti i widget online, l'app invia solo le richieste necessarie ai relativi servizi pubblici di terze parti: coordinate approssimative o nome città a Open-Meteo; richieste di feed a RSS pubblici; titolo e artista a LRCLIB per i testi; richieste a Wikipedia, iTunes, ZenQuotes/MyMemory e stream radio scelti dall'utente.
 
 ---
 
 ### English (max 4000 characters)
-DailyPulse is the smart and elegant dashboard designed to elevate your Android device's screen. Whether you are charging your phone on your desk or using it as a bedside screensaver, DailyPulse gives you all the essential information you need at a single glance in a stunning Material 3-based design.
+DailyPulse is the elegant dashboard designed to elevate your Android device's screen. Whether you are charging your phone on your desk or using it as a bedside screensaver, DailyPulse brings essential information together at a glance with a Material 3 design.
 
 Key Features:
 
-* **Exclusive Clock Styles:** Choose from Digital, Analog, vintage Flip clocks, retro Nixie tubes, retro Pixel, Word clock, or the innovative Binary clock. Find the perfect look for your style.
-* **Real-time Weather:** Get live local weather forecasts integrated with Open-Meteo, complete with high/low temperatures and wind speed.
-* **Calendar Sync:** View and manage your calendar events directly from your dashboard. The app interfaces securely with the Android system Calendar Provider, keeping your schedule perfectly synced.
-* **Live News Ticker (RSS Feed):** Stay informed with the scrolling news ticker. Add your favorite RSS feeds to never miss important updates.
-* **Spotify & Media Controls:** Control your favorite music directly from the screen. See the current playing track, artist, and control playback (play, pause, next track).
-* **Interactive Screensaver (Daydream):** Set DailyPulse as your Android system screensaver. It will automatically activate when your device is docked or charging.
-* **Reactive Animated Backgrounds:** Relax with dynamic animated backgrounds that react to micro-rhythms and time transitions.
-* **Inspirational Quotes:** Start your day right with a dedicated widget for daily motivational quotes.
-* **Handy Tools:** Includes a built-in timer/stopwatch and detailed monitoring of battery level and charging status.
+* **Clock Styles:** Choose from Digital, Analog, vintage Flip, retro Nixie, Pixel, Word clock, and Binary/BCD clock styles, plus a World Clock widget.
+* **Weather:** Local weather forecasts powered by Open-Meteo (temperature, feels like, humidity, wind, hourly and 7-day forecast) using a manually selected city or optional approximate location.
+* **Calendar:** View, create, edit, and delete events directly from your dashboard using the Android system Calendar Provider.
+* **News (RSS Feed & Visual News):** Stay informed with a scrolling news ticker and visual news widget powered by configurable public RSS feeds.
+* **Media Controls, Lyrics & Web Radio:** View the currently playing track and artist and control playback (play, pause, next track) via Android MediaSession. Includes optional widgets for lyrics (LRCLIB) and web radio streams.
+* **Interactive Screensaver (Daydream):** Set DailyPulse as your Android system screensaver while docked or charging.
+* **Animated Backgrounds & Night Mode:** Dynamic backgrounds, anti burn-in protection, and a scheduled night mode that follows the configured time range.
+* **Handy Tools:** Daily quotes, Discovery, On This Day, event countdown, Timer/Pomodoro, battery status, and real system RAM / app memory usage.
 
 Privacy and Security:
-DailyPulse fully respects your privacy.
-* No account creation required
-* No data is collected, sold, or shared with third parties
-* All settings and preferences are stored locally on your device
-* Location data for weather and calendar details are processed strictly on-device and never stored on external servers.
+DailyPulse requires no account and does not collect data on developer-owned servers.
+* No account required, no advertising, analytics, or tracking SDKs.
+* Settings and preferences are stored locally on your device (excluded from automatic cloud backup).
+* Calendar events are read and modified locally through the Android Calendar Provider and are never sent by DailyPulse to external servers.
+* Notification Access is used solely to register with `MediaSessionManager` for active media metadata and playback controls; notification contents are neither read nor stored.
+* When you enable online widgets, the app sends only the requests needed for those features to third-party public services: approximate coordinates or searched city name to Open-Meteo; public RSS feed requests; track title and artist to LRCLIB for lyrics; and requests to Wikipedia, iTunes, ZenQuotes/MyMemory, and radio streams selected by the user.
 
 ---
 
@@ -69,6 +69,6 @@ DailyPulse fully respects your privacy.
 
 ## Tag & Parole Chiave ASO / ASO Keywords & Tags
 
-* **Tag:** Orologio, Meteo, Calendario, Widget, Screensaver, Daydream, Cruscotto, Spotify, RSS Reader, Material You, Minimalista.
-* **Keywords (IT):** orologio da tavolo, screensaver ricarica, meteo widget, calendario android, musica spotify widget, orologio nixie, orologio flip, daydream screensaver.
-* **Keywords (EN):** desk clock, charging screensaver, weather widget, calendar dashboard, spotify controller, nixie clock, flip clock, daydream screensaver.
+* **Tag:** Orologio, Meteo, Calendario, Widget, Screensaver, Daydream, Cruscotto, Media, RSS Reader, Material You, Minimalista.
+* **Keywords (IT):** orologio da tavolo, screensaver ricarica, meteo widget, calendario android, controller media, orologio nixie, orologio flip, daydream screensaver.
+* **Keywords (EN):** desk clock, charging screensaver, weather widget, calendar dashboard, media controller, nixie clock, flip clock, daydream screensaver.

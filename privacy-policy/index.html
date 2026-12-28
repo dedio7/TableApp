@@ -327,77 +327,87 @@
 
     <div class="effective-date">
         <span class="dot"></span>
-        <span lang="it">Data di efficacia: Giugno 2026</span>
-        <span lang="en">Effective date: June 2026</span>
+        <span lang="it">Data di efficacia: Dicembre 2026</span>
+        <span lang="en">Effective date: December 2026</span>
     </div>
 
     <!-- ── 1. INTRODUCTION ── -->
     <section class="section" lang="it">
         <h2><span class="icon">📋</span> 1. Introduzione</h2>
-        <p>La presente informativa sulla privacy descrive come l'applicazione <strong>DailyPulse</strong> (pacchetto: <code>com.dedio.dailypulse</code>) gestisce i dati dell'utente. L'app è sviluppata e mantenuta da un singolo sviluppatore indipendente.</p>
+        <p>La presente informativa sulla privacy descrive come l'applicazione <strong>DailyPulse</strong> (pacchetto: <code>com.dedio.dailypulse</code>) gestisce i dati dell'utente. L'app è sviluppata e mantenuta da uno sviluppatore indipendente e non dispone di server propri o account utente.</p>
         <div class="callout callout-green">
-            <strong>✅ In sintesi:</strong> DailyPulse non raccoglie, non trasmette e non vende alcun dato personale identificativo. Tutti i dati del dispositivo rimangono locali, ad eccezione delle richieste necessarie per il meteo e le notizie.
+            <strong>✅ In sintesi:</strong> Lo sviluppatore non raccoglie, non vende e non conserva dati personali su propri server. I widget online contattano direttamente i rispettivi servizi pubblici di terze parti solo quando attivi.
         </div>
     </section>
     <section class="section" lang="en">
         <h2><span class="icon">📋</span> 1. Introduction</h2>
-        <p>This privacy policy describes how the <strong>DailyPulse</strong> application (package: <code>com.dedio.dailypulse</code>) handles user data. The app is developed and maintained by an independent developer.</p>
+        <p>This privacy policy describes how the <strong>DailyPulse</strong> application (package: <code>com.dedio.dailypulse</code>) handles user data. The app is developed and maintained by an independent developer and has no developer-owned servers or user accounts.</p>
         <div class="callout callout-green">
-            <strong>✅ In short:</strong> DailyPulse does not collect, transmit, or sell any personally identifiable data. All device data stays local, except for necessary requests for weather and news.
+            <strong>✅ In short:</strong> The developer does not collect, sell, or store personal data on developer-owned servers. Online widgets contact their respective third-party public services directly only when enabled.
         </div>
     </section>
 
-    <!-- ── 2. DATA COLLECTED ── -->
+    <!-- ── 2. DATA & PERMISSIONS ── -->
     <section class="section" lang="it">
-        <h2><span class="icon">🔒</span> 2. Dati raccolti e utilizzo</h2>
-        <p>DailyPulse <strong>non raccoglie dati personali identificativi</strong>. L'app richiede determinati permessi Android esclusivamente per fornire le sue funzionalità. Di seguito sono elencati i permessi critici e il relativo utilizzo:</p>
+        <h2><span class="icon">🔒</span> 2. Permessi Android e dati coinvolti</h2>
+        <p>DailyPulse richiede permessi Android esclusivamente per abilitare le funzionalità scelte dall'utente. Il rifiuto dei permessi opzionali non impedisce il funzionamento della dashboard principale:</p>
 
-        <table class="perm-table">
+        <table class="perm-table" lang="it">
             <thead>
-                <tr><th>Permesso</th><th>Scopo</th><th>Dati coinvolti</th></tr>
+                <tr><th>Permesso</th><th>Scopo e momento richiesta</th><th>Dati coinvolti / Se negato</th></tr>
             </thead>
             <tbody>
                 <tr>
                     <td><code>INTERNET</code><br><code>ACCESS_NETWORK_STATE</code></td>
-                    <td>Recupero dati meteo dall'API Open-Meteo e feed di notizie RSS</td>
-                    <td>Nessun dato utente inviato. Solo richieste in lettura a servizi pubblici.</td>
+                    <td>Connessione ai servizi pubblici dei widget online attivi (meteo, RSS, radio, citazioni, testi, Wikipedia, iTunes).</td>
+                    <td>Richieste dirette ai servizi terzi elencati nella sezione 4 (nessun identificativo account).</td>
                 </tr>
                 <tr>
-                    <td><code>ACCESS_FINE_LOCATION</code><br><code>ACCESS_COARSE_LOCATION</code></td>
-                    <td>Determinare la posizione per le previsioni meteo aggiornate</td>
-                    <td>Le coordinate (latitudine e longitudine) vengono rilevate tramite il GPS del dispositivo. Questi dati vengono inviati in modo anonimo all'API Open-Meteo per ottenere il meteo locale. <strong>La posizione viene elaborata in modo effimero e non viene mai memorizzata permanentemente.</strong></td>
+                    <td><code>ACCESS_COARSE_LOCATION</code></td>
+                    <td>Richiesto solo quando l'utente attiva "Usa GPS" nelle impostazioni meteo per rilevare la posizione approssimativa (precisione area/città, senza GPS ad alta precisione).</td>
+                    <td>Le coordinate approssimative vengono inviate a Open-Meteo per il meteo e usate con il Geocoder di sistema per mostrare la città. Se negato, il widget meteo usa la città impostata manualmente.</td>
                 </tr>
                 <tr>
                     <td><code>READ_CALENDAR</code><br><code>WRITE_CALENDAR</code></td>
-                    <td>Visualizzare gli eventi del calendario sulla dashboard</td>
-                    <td>I dati del calendario restano sul dispositivo e non vengono mai trasmessi all'esterno.</td>
+                    <td>Richiesti toccando il widget Calendario per visualizzare, creare, modificare ed eliminare eventi locali tramite il Calendar Provider di Android.</td>
+                    <td>I dati del calendario restano sul dispositivo e non vengono mai trasmessi da DailyPulse all'esterno. Se negato, il widget mostra solo il messaggio per concedere il permesso.</td>
+                </tr>
+                <tr>
+                    <td><code>BIND_NOTIFICATION_LISTENER_SERVICE</code></td>
+                    <td>Accesso alle notifiche abilitato manualmente dall'utente per consentire a <code>SpotifyNotificationService</code> di registrarsi con <code>MediaSessionManager</code>.</td>
+                    <td>Il servizio <strong>non legge, non ispeziona e non memorizza il contenuto delle notifiche</strong>; serve solo a leggere i metadati della traccia in riproduzione e inviare comandi play/pausa/skip. Se negato, il widget media chiede di abilitare l'accesso.</td>
                 </tr>
             </tbody>
         </table>
     </section>
     <section class="section" lang="en">
-        <h2><span class="icon">🔒</span> 2. Data collected and usage</h2>
-        <p>DailyPulse <strong>does not collect personally identifiable data</strong>. The app requests certain Android permissions solely to provide its features. Critical permissions are listed below:</p>
+        <h2><span class="icon">🔒</span> 2. Android permissions and data involved</h2>
+        <p>DailyPulse requests Android permissions solely to power features chosen by the user. Denying optional permissions does not break the main dashboard:</p>
 
-        <table class="perm-table">
+        <table class="perm-table" lang="en">
             <thead>
-                <tr><th>Permission</th><th>Purpose</th><th>Data involved</th></tr>
+                <tr><th>Permission</th><th>Purpose and when requested</th><th>Data involved / If denied</th></tr>
             </thead>
             <tbody>
                 <tr>
                     <td><code>INTERNET</code><br><code>ACCESS_NETWORK_STATE</code></td>
-                    <td>Fetch weather data from the Open-Meteo API and RSS news feeds</td>
-                    <td>No identifying user data is sent. Read-only requests to public services.</td>
+                    <td>Connect to public services used by enabled online widgets (weather, RSS, radio, quotes, lyrics, Wikipedia, iTunes).</td>
+                    <td>Direct requests to third-party services listed in section 4 (no account identifiers).</td>
                 </tr>
                 <tr>
-                    <td><code>ACCESS_FINE_LOCATION</code><br><code>ACCESS_COARSE_LOCATION</code></td>
-                    <td>Determine user location for real-time weather updates</td>
-                    <td>Coordinates (latitude and longitude) are retrieved via the device GPS. This data is sent anonymously to the Open-Meteo API to fetch local weather. <strong>Location data is processed ephemerally and is never permanently stored.</strong></td>
+                    <td><code>ACCESS_COARSE_LOCATION</code></td>
+                    <td>Requested only when the user enables "Use GPS" in weather settings to obtain approximate (city/area-level) location without high-accuracy GPS.</td>
+                    <td>Approximate coordinates are sent to Open-Meteo for forecasts and to the system Geocoder for the city name. If denied, the weather widget uses the manually selected city.</td>
                 </tr>
                 <tr>
                     <td><code>READ_CALENDAR</code><br><code>WRITE_CALENDAR</code></td>
-                    <td>Display calendar events on the dashboard</td>
-                    <td>Calendar data stays on-device and is never transmitted externally.</td>
+                    <td>Requested when tapping the Calendar widget to view, create, edit, and delete local events via Android's Calendar Provider.</td>
+                    <td>Calendar data stays on-device and is never transmitted externally by DailyPulse. If denied, the widget shows a prompt to grant access.</td>
+                </tr>
+                <tr>
+                    <td><code>BIND_NOTIFICATION_LISTENER_SERVICE</code></td>
+                    <td>Notification Access manually enabled by the user so <code>SpotifyNotificationService</code> can register with <code>MediaSessionManager</code>.</td>
+                    <td>The service <strong>does not read, inspect, or store notification contents</strong>; it is only used to read active media metadata and send play/pause/skip commands. If denied, the media widget asks to enable access.</td>
                 </tr>
             </tbody>
         </table>
@@ -405,36 +415,37 @@
 
     <!-- ── 3. DATA STORAGE ── -->
     <section class="section" lang="it">
-        <h2><span class="icon">💾</span> 3. Archiviazione dei dati</h2>
-        <p>Tutti i dati dell'app sono memorizzati <strong>localmente sul dispositivo</strong> dell'utente:</p>
+        <h2><span class="icon">💾</span> 3. Archiviazione locale e backup</h2>
+        <p>Le preferenze e i dati in cache vengono salvati <strong>localmente sul dispositivo</strong>:</p>
         <ul>
-            <li><strong>Impostazioni dell'app:</strong> salvate tramite Android DataStore (solo su dispositivo).</li>
-            <li><strong>Dati meteo:</strong> memorizzati temporaneamente nella cache locale per l'utilizzo offline.</li>
+            <li><strong>Impostazioni app:</strong> salvate tramite Android DataStore (preferenze widget, ultima città/coordinate meteo scelte, formati data e lingua).</li>
+            <li><strong>Cache offline:</strong> ultimo JSON meteo e citazione del giorno per funzionamento offline temporaneo.</li>
+            <li><strong>Backup cloud escluso:</strong> tramite <code>backup_rules.xml</code> e <code>data_extraction_rules.xml</code>, la cartella DataStore e le SharedPreferences sono escluse dal backup cloud automatico e dal trasferimento dispositivo.</li>
         </ul>
-        <div class="callout callout-blue">
-            <strong>ℹ️ Nota sulla Posizione:</strong> I dati GPS vengono utilizzati solo nel momento della richiesta meteo. Non teniamo traccia degli spostamenti dell'utente e non memorizziamo alcuno storico delle posizioni.
-        </div>
     </section>
     <section class="section" lang="en">
-        <h2><span class="icon">💾</span> 3. Data storage</h2>
-        <p>All app data is stored <strong>locally on the user's device</strong>:</p>
+        <h2><span class="icon">💾</span> 3. Local storage and backup</h2>
+        <p>Preferences and cached data are stored <strong>locally on the device</strong>:</p>
         <ul>
-            <li><strong>App settings:</strong> saved via Android DataStore (on-device only).</li>
-            <li><strong>Weather data:</strong> temporarily cached locally for offline use.</li>
+            <li><strong>App settings:</strong> saved via Android DataStore (widget preferences, last selected weather city/coordinates, date format, and language).</li>
+            <li><strong>Offline cache:</strong> latest weather JSON and quote of the day for temporary offline display.</li>
+            <li><strong>Cloud backup excluded:</strong> via <code>backup_rules.xml</code> and <code>data_extraction_rules.xml</code>, the DataStore directory and SharedPreferences are excluded from automatic cloud backup and device transfer.</li>
         </ul>
-        <div class="callout callout-blue">
-            <strong>ℹ️ Note on Location:</strong> GPS data is used only at the time of the weather request. We do not track user movements and do not store any location history.
-        </div>
     </section>
 
     <!-- ── 4. THIRD-PARTY SERVICES ── -->
     <section class="section" lang="it">
         <h2><span class="icon">🌐</span> 4. Servizi di terze parti</h2>
-        <p>DailyPulse interagisce con i seguenti servizi esterni:</p>
-
-        <h3>Open-Meteo API</h3>
-        <p>Utilizzata per ottenere dati meteorologici. Open-Meteo è un'API open source che non richiede chiavi API né identificazione dell'utente. Le uniche informazioni inviate sono le coordinate geografiche necessarie per identificare la città e le condizioni meteo.</p>
-        <p>🔗 Informativa sulla privacy di Open-Meteo: <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">open-meteo.com/en/terms</a></p>
+        <p>A seconda dei widget attivati, DailyPulse invia richieste dirette dal dispositivo ai seguenti servizi esterni (ognuno soggetto alla propria informativa privacy e ai log di rete standard, incluso l'indirizzo IP):</p>
+        <ul>
+            <li><strong>Open-Meteo</strong> (<code>api.open-meteo.com</code>, <code>geocoding-api.open-meteo.com</code>): riceve latitudine/longitudine (widget Meteo) o il nome della città cercata. Termini: <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">open-meteo.com/en/terms</a>.</li>
+            <li><strong>Feed RSS pubblici</strong> (ticker notizie e News Visive): richieste GET in sola lettura verso le testate selezionate (ANSA, Repubblica, Corriere, SkyTG24, Il Sole 24 Ore, La Stampa, Wired IT, HDBlog, Gazzetta, Quattroruote, TuttoSport, Le Scienze, BBC News, Reuters, Wired US, TechCrunch, The Verge, Nat Geo, Ars Technica, NY Times, The Guardian).</li>
+            <li><strong>Wikipedia REST API</strong> (<code>*.wikipedia.org</code>): usata solo se il widget "Accadde Oggi" è attivo (invia mese/giorno e lingua).</li>
+            <li><strong>iTunes RSS</strong> (<code>itunes.apple.com</code>): usato solo se il widget Discovery è attivo (invia storefront/paese).</li>
+            <li><strong>ZenQuotes &amp; MyMemory</strong> (<code>zenquotes.io</code>, <code>api.mymemory.translated.net</code>): usati solo se il widget Citazione del Giorno è attivo; MyMemory riceve il testo della citazione se è richiesta la traduzione in italiano.</li>
+            <li><strong>LRCLIB</strong> (<code>lrclib.net</code>): usato solo se il widget Testi Spotify è attivo; invia nome artista e titolo della traccia in riproduzione per cercare i testi.</li>
+            <li><strong>Stream Web Radio</strong> (<code>rr.fluid.stream</code>, <code>icecast.unitedradio.it</code>, <code>streamingv2.shoutcast.com</code>, <code>icestreaming.rai.it</code>): contattati solo quando l'utente avvia una stazione nel widget Web Radio.</li>
+        </ul>
 
         <div class="callout callout-green">
             <strong>✅ Nessun tracciamento:</strong> L'app non integra SDK di analisi (come Google Analytics), pubblicità o crash reporting di terze parti.
@@ -442,11 +453,16 @@
     </section>
     <section class="section" lang="en">
         <h2><span class="icon">🌐</span> 4. Third-party services</h2>
-        <p>DailyPulse interacts with the following external services:</p>
-
-        <h3>Open-Meteo API</h3>
-        <p>Used to fetch weather data. Open-Meteo is an open-source API that does not require API keys or user identification. The only information sent is geographic coordinates necessary to identify the city and weather conditions.</p>
-        <p>🔗 Open-Meteo privacy policy: <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">open-meteo.com/en/terms</a></p>
+        <p>Depending on which widgets you enable, DailyPulse sends direct requests from your device to the following external services (each subject to its own privacy policy and standard network logging, including IP address):</p>
+        <ul>
+            <li><strong>Open-Meteo</strong> (<code>api.open-meteo.com</code>, <code>geocoding-api.open-meteo.com</code>): receives latitude/longitude (Weather widget) or the city name you search. Terms: <a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">open-meteo.com/en/terms</a>.</li>
+            <li><strong>Public RSS feeds</strong> (News Ticker and Visual News): read-only GET requests to selected publishers (ANSA, Repubblica, Corriere, SkyTG24, Il Sole 24 Ore, La Stampa, Wired IT, HDBlog, Gazzetta, Quattroruote, TuttoSport, Le Scienze, BBC News, Reuters, Wired US, TechCrunch, The Verge, Nat Geo, Ars Technica, NY Times, The Guardian).</li>
+            <li><strong>Wikipedia REST API</strong> (<code>*.wikipedia.org</code>): used only when the "On This Day" widget is enabled (sends month/day and language).</li>
+            <li><strong>iTunes RSS</strong> (<code>itunes.apple.com</code>): used only when the Discovery widget is enabled (sends storefront code).</li>
+            <li><strong>ZenQuotes &amp; MyMemory</strong> (<code>zenquotes.io</code>, <code>api.mymemory.translated.net</code>): used only when Daily Inspiration is enabled; MyMemory receives the quote text when Italian translation is requested.</li>
+            <li><strong>LRCLIB</strong> (<code>lrclib.net</code>): used only when the Spotify Lyrics widget is enabled; sends artist name and track title to look up lyrics.</li>
+            <li><strong>Web Radio streams</strong> (<code>rr.fluid.stream</code>, <code>icecast.unitedradio.it</code>, <code>streamingv2.shoutcast.com</code>, <code>icestreaming.rai.it</code>): contacted only when the user starts a station in the Web Radio widget.</li>
+        </ul>
 
         <div class="callout callout-green">
             <strong>✅ No tracking:</strong> The app does not integrate any third-party analytics (like Google Analytics), advertising, or crash reporting SDKs.
@@ -455,15 +471,15 @@
 
     <!-- ── 5. NO DATA SHARING ── -->
     <section class="section" lang="it">
-        <h2><span class="icon">🚫</span> 5. Condivisione dei dati</h2>
-        <p>DailyPulse <strong>non condivide, non vende e non trasferisce</strong> alcun dato personale a terze parti. Non esistono account utente né sistemi di profilazione.</p>
+        <h2><span class="icon">🚫</span> 5. Vendita e profilazione</h2>
+        <p>Lo sviluppatore di DailyPulse <strong>non vende, non affitta e non utilizza per profilazione</strong> i dati dell'utente. Non esistono account, annunci pubblicitari né raccolta centralizzata.</p>
     </section>
     <section class="section" lang="en">
-        <h2><span class="icon">🚫</span> 5. Data sharing</h2>
-        <p>DailyPulse <strong>does not share, sell, or transfer</strong> any personal data to third parties. There are no user accounts or profiling systems.</p>
+        <h2><span class="icon">🚫</span> 5. Sale of data and profiling</h2>
+        <p>The developer of DailyPulse <strong>does not sell, rent, or profile</strong> user data. There are no user accounts, ads, or centralized data collection.</p>
     </section>
 
-    <!-- ── 10. CONTACT ── -->
+    <!-- ── 6. CONTACT ── -->
     <section class="section" lang="it">
         <h2><span class="icon">✉️</span> 6. Contatti</h2>
         <p>Per domande o dubbi relativi alla privacy, puoi contattare lo sviluppatore all'indirizzo:</p>

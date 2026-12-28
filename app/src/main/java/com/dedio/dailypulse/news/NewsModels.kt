@@ -30,7 +30,6 @@ val DEFAULT_RSS_SOURCES: List<RssSource> = listOf(
     
     // English Sources
     RssSource("BBC News", "https://feeds.bbci.co.uk/news/world/rss.xml", "EN"),
-    RssSource("CNN", "http://rss.cnn.com/rss/edition.rss", "EN"),
     RssSource("Reuters", "https://www.reutersagency.com/feed/", "EN"),
     RssSource("Wired US", "https://www.wired.com/feed/rss", "EN"),
     RssSource("TechCrunch", "https://techcrunch.com/feed/", "EN"),

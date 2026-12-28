@@ -80,7 +80,9 @@ fun NewsTicker(
             val filteredSources = if (enabledSources.isEmpty()) {
                 DEFAULT_RSS_SOURCES.filter { it.language == language }
             } else {
+                // Fallback to language defaults if persisted selection only contained removed sources (e.g. legacy CNN).
                 DEFAULT_RSS_SOURCES.filter { it.name in enabledSources }
+                    .ifEmpty { DEFAULT_RSS_SOURCES.filter { it.language == language } }
             }
             val items = repository.fetchNews(filteredSources)
             newsItems = items
