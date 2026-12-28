@@ -14,7 +14,7 @@ import java.net.URL
  */
 object NetworkClient {
     private const val TAG = "NetworkClient"
-    private const val USER_AGENT = "DailyPulse-Android/1.3.2 (dedio7@gmail.com) Chrome/120.0.0.0"
+    private const val USER_AGENT = "DailyPulse-Android/1.3.4 (dedio7@gmail.com) Chrome/120.0.0.0"
 
     suspend fun performGet(urlString: String): NetworkResult {
         return withContext(Dispatchers.IO) {
