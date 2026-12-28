@@ -1,8 +1,17 @@
 package com.dedio.dailypulse.settings
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -104,12 +113,50 @@ fun SettingsPanel(
     val onThisDayEnabled by appSettings.onThisDayEnabled.collectAsStateWithLifecycle(initialValue = false)
     val visualNewsEnabled by appSettings.visualNewsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val countdownEnabled by appSettings.countdownEnabled.collectAsStateWithLifecycle(initialValue = false)
-    val marketTickerEnabled by appSettings.marketTickerEnabled.collectAsStateWithLifecycle(initialValue = false)
-    
+
     val inspirationEnabled by appSettings.inspirationEnabled.collectAsStateWithLifecycle(initialValue = false)
     val discoveryEnabled by appSettings.discoveryEnabled.collectAsStateWithLifecycle(initialValue = false)
-    
-    val widgetOrder by appSettings.widgetOrder.collectAsStateWithLifecycle(initialValue = listOf("WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "MEDIA", "TIMER", "INSPIRATION", "DISCOVERY", "ON_THIS_DAY", "VISUAL_NEWS", "COUNTDOWN", "MARKET", "RADIO", "LYRICS"))
+
+    val widgetOrder by appSettings.widgetOrder.collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULT_WIDGET_ORDER)
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var hasCoarseLocationPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCoarseLocationPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val versionLabel = remember(context) {
+        try {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            val code = PackageInfoCompat.getLongVersionCode(info)
+            "DailyPulse Version ${info.versionName} (Code $code)"
+        } catch (_: Exception) {
+            "DailyPulse"
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasCoarseLocationPermission = granted
+        scope.launch { appSettings.setWeatherUseGps(granted) }
+    }
 
     val weatherRepo = remember { WeatherRepository() }
     var cityQuery by remember { mutableStateOf("") }
@@ -280,7 +327,6 @@ fun SettingsPanel(
                                     "ON_THIS_DAY" -> appSettings.setOnThisDayEnabled(enabled)
                                     "VISUAL_NEWS" -> appSettings.setVisualNewsEnabled(enabled)
                                     "COUNTDOWN" -> appSettings.setCountdownEnabled(enabled)
-                                    "MARKET" -> appSettings.setMarketTickerEnabled(enabled)
                                     "RADIO" -> appSettings.setRadioEnabled(enabled)
                                     "LYRICS" -> appSettings.setLyricsEnabled(enabled)
                                 }
@@ -298,7 +344,6 @@ fun SettingsPanel(
                             "ON_THIS_DAY" to onThisDayEnabled,
                             "VISUAL_NEWS" to visualNewsEnabled,
                             "COUNTDOWN" to countdownEnabled,
-                            "MARKET" to marketTickerEnabled,
                             "RADIO" to radioEnabled,
                             "LYRICS" to lyricsEnabled,
                         ),
@@ -309,7 +354,27 @@ fun SettingsPanel(
 
                     if (weatherEnabled) {
                         SettingLabel(label = strings.weatherEnabledLabel.uppercase(), horizontalPadding = 0.dp)
-                        SettingSwitch(label = strings.gpsLabel, checked = weatherUseGps, onCheckedChange = { scope.launch { appSettings.setWeatherUseGps(it) } }, horizontalPadding = 0.dp)
+                        SettingSwitch(
+                            label = strings.gpsLabel,
+                            checked = weatherUseGps && hasCoarseLocationPermission,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    hasCoarseLocationPermission = granted
+                                    if (granted) {
+                                        scope.launch { appSettings.setWeatherUseGps(true) }
+                                    } else {
+                                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    }
+                                } else {
+                                    scope.launch { appSettings.setWeatherUseGps(false) }
+                                }
+                            },
+                            horizontalPadding = 0.dp
+                        )
                         
                         if (!weatherUseGps) {
                             var localCityQuery by remember { mutableStateOf(currentCity) }
@@ -437,7 +502,7 @@ fun SettingsPanel(
 
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "DailyPulse Version 1.3.3 (Code 32)",
+                    text = versionLabel,
                     color = TextSecondary.copy(alpha = 0.5f),
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
@@ -469,7 +534,6 @@ private fun WidgetManagerList(
         "ON_THIS_DAY" to (if (appLanguage == "IT") "Accadde Oggi" else "On This Day"),
         "VISUAL_NEWS" to (if (appLanguage == "IT") "News Visive" else "Visual News"),
         "COUNTDOWN" to (if (appLanguage == "IT") "Countdown Evento" else "Event Countdown"),
-        "MARKET" to (if (appLanguage == "IT") "Ticker Mercati" else "Market Ticker"),
         "RADIO" to (if (appLanguage == "IT") "Web Radio" else "Web Radio"),
         "LYRICS" to (if (appLanguage == "IT") "Testi Spotify" else "Spotify Lyrics")
     )

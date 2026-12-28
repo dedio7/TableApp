@@ -69,11 +69,39 @@ class AppSettings(private val context: Context) {
         val COUNTDOWN_ENABLED = booleanPreferencesKey("countdown_enabled")
         val COUNTDOWN_DATE = stringPreferencesKey("countdown_date")
         val COUNTDOWN_LABEL = stringPreferencesKey("countdown_label")
-        val MARKET_TICKER_ENABLED = booleanPreferencesKey("market_ticker_enabled")
-        val MARKET_TICKER_SYMBOLS = stringSetPreferencesKey("market_ticker_symbols")
+
+        // Legacy preference keys kept documented for backwards compatibility with existing installs:
+        // "market_ticker_enabled", "market_ticker_symbols" (widget removed — simulated data)
 
         val RADIO_ENABLED = booleanPreferencesKey("radio_enabled")
         val LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
+
+        val DEFAULT_WIDGET_ORDER: List<String> = listOf(
+            "WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "MEDIA", "TIMER",
+            "INSPIRATION", "DISCOVERY", "ON_THIS_DAY", "VISUAL_NEWS",
+            "COUNTDOWN", "RADIO", "LYRICS"
+        )
+
+        /**
+         * Normalizes a persisted widget order string across app updates:
+         * drops unknown/removed widget IDs (such as legacy "MARKET"), removes
+         * duplicates/blanks, preserves user ordering, and appends missing defaults.
+         */
+        fun mergeWidgetOrder(
+            savedOrderRaw: String?,
+            defaults: List<String> = DEFAULT_WIDGET_ORDER
+        ): List<String> {
+            val allowed = defaults.toSet()
+            val saved = savedOrderRaw
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() && it in allowed }
+                ?: emptyList()
+            val merged = LinkedHashSet<String>(defaults.size)
+            merged.addAll(saved)
+            merged.addAll(defaults)
+            return merged.toList()
+        }
     }
 
     val clockType: Flow<String> = context.dataStore.data.map { it[CLOCK_TYPE] ?: "FLIP" }
@@ -193,18 +221,11 @@ class AppSettings(private val context: Context) {
     val lyricsEnabled: Flow<Boolean> = context.dataStore.data.map { it[LYRICS_ENABLED] ?: false }
     suspend fun setLyricsEnabled(enabled: Boolean) { context.dataStore.edit { it[LYRICS_ENABLED] = enabled } }
 
-    val widgetOrder: Flow<List<String>> = context.dataStore.data.map { 
-        val defaultList = listOf("WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "MEDIA", "TIMER", "INSPIRATION", "DISCOVERY", "ON_THIS_DAY", "VISUAL_NEWS", "COUNTDOWN", "MARKET", "RADIO", "LYRICS")
-        val savedOrder = it[WIDGET_ORDER]?.split(",") ?: defaultList
-        // Merge saved order with missing defaults to handle app updates
-        val mergedList = savedOrder.toMutableList()
-        defaultList.forEach { id ->
-            if (id !in mergedList) mergedList.add(id)
-        }
-        mergedList
+    val widgetOrder: Flow<List<String>> = context.dataStore.data.map {
+        mergeWidgetOrder(it[WIDGET_ORDER])
     }
     suspend fun setWidgetOrder(order: List<String>) {
-        context.dataStore.edit { it[WIDGET_ORDER] = order.joinToString(",") }
+        context.dataStore.edit { it[WIDGET_ORDER] = mergeWidgetOrder(order.joinToString(",")).joinToString(",") }
     }
 
     val onThisDayEnabled: Flow<Boolean> = context.dataStore.data.map { it[ON_THIS_DAY_ENABLED] ?: false }
@@ -221,10 +242,4 @@ class AppSettings(private val context: Context) {
     suspend fun setCountdownTarget(date: String, label: String) {
         context.dataStore.edit { it[COUNTDOWN_DATE] = date; it[COUNTDOWN_LABEL] = label }
     }
-
-    val marketTickerEnabled: Flow<Boolean> = context.dataStore.data.map { it[MARKET_TICKER_ENABLED] ?: false }
-    suspend fun setMarketTickerEnabled(enabled: Boolean) { context.dataStore.edit { it[MARKET_TICKER_ENABLED] = enabled } }
-
-    val marketTickerSymbols: Flow<Set<String>> = context.dataStore.data.map { it[MARKET_TICKER_SYMBOLS] ?: setOf("BTC-USD", "ETH-USD", "AAPL", "TSLA") }
-    suspend fun setMarketTickerSymbols(symbols: Set<String>) { context.dataStore.edit { it[MARKET_TICKER_SYMBOLS] = symbols } }
 }

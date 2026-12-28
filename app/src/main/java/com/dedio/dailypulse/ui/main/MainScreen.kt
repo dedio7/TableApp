@@ -53,7 +53,6 @@ import com.dedio.dailypulse.stats.StatsWidget
 import com.dedio.dailypulse.history.OnThisDayWidget
 import com.dedio.dailypulse.news.visual.VisualNewsWidget
 import com.dedio.dailypulse.countdown.CountdownWidget
-import com.dedio.dailypulse.market.MarketTickerWidget
 import com.dedio.dailypulse.radio.RadioWidget
 import com.dedio.dailypulse.media.LyricsWidget
 import com.dedio.dailypulse.settings.SettingsPanel
@@ -133,7 +132,6 @@ private fun RenderWidget(
     appLanguage: String,
     countdownDate: String,
     countdownLabel: String,
-    marketTickerSymbols: Set<String>,
     worldClockCities: Set<String>,
     mediaInfo: com.dedio.dailypulse.media.MediaInfo,
     isSmallHeight: Boolean,
@@ -151,7 +149,6 @@ private fun RenderWidget(
         "ON_THIS_DAY" -> OnThisDayWidget(textColor = clockColor, language = appLanguage)
         "VISUAL_NEWS" -> VisualNewsWidget(textColor = clockColor, language = appLanguage)
         "COUNTDOWN" -> CountdownWidget(targetDate = countdownDate, label = countdownLabel, textColor = clockColor)
-        "MARKET" -> MarketTickerWidget(symbols = marketTickerSymbols, textColor = clockColor)
         "RADIO" -> RadioWidget(textColor = clockColor)
         "LYRICS" -> LyricsWidget(mediaInfo = mediaInfo, textColor = clockColor)
     }
@@ -236,15 +233,13 @@ fun MainScreen(
     val countdownEnabled by viewModel.countdownEnabled.collectAsStateWithLifecycle()
     val countdownDate by viewModel.countdownDate.collectAsStateWithLifecycle()
     val countdownLabel by viewModel.countdownLabel.collectAsStateWithLifecycle()
-    val marketTickerEnabled by viewModel.marketTickerEnabled.collectAsStateWithLifecycle()
-    val marketTickerSymbols by viewModel.marketTickerSymbols.collectAsStateWithLifecycle()
     val radioEnabled by viewModel.radioEnabled.collectAsStateWithLifecycle()
     val lyricsEnabled by viewModel.lyricsEnabled.collectAsStateWithLifecycle()
     val burnInOffset by viewModel.burnInOffset.collectAsStateWithLifecycle()
     val applyNightShift by viewModel.applyNightShift.collectAsStateWithLifecycle()
     val nightBrightness by viewModel.nightBrightness.collectAsStateWithLifecycle()
 
-    val anyWidgetEnabled = weatherEnabled || calendarEnabled || mediaEnabled || timerEnabled || worldClockEnabled || statsEnabled || inspirationEnabled || discoveryEnabled || onThisDayEnabled || visualNewsEnabled || countdownEnabled || marketTickerEnabled || radioEnabled || lyricsEnabled
+    val anyWidgetEnabled = weatherEnabled || calendarEnabled || mediaEnabled || timerEnabled || worldClockEnabled || statsEnabled || inspirationEnabled || discoveryEnabled || onThisDayEnabled || visualNewsEnabled || countdownEnabled || radioEnabled || lyricsEnabled
 
     val sunriseManager = remember { SunriseManager(context) }
     val sunriseProgress = if (sunriseModeEnabled) sunriseManager.rememberSunriseProgress() else 0f
@@ -406,7 +401,6 @@ fun MainScreen(
                                         "ON_THIS_DAY" -> onThisDayEnabled
                                         "VISUAL_NEWS" -> visualNewsEnabled
                                         "COUNTDOWN" -> countdownEnabled
-                                        "MARKET" -> marketTickerEnabled
                                         "RADIO" -> radioEnabled
                                         "LYRICS" -> lyricsEnabled
                                         else -> false
@@ -421,7 +415,6 @@ fun MainScreen(
                                             appLanguage = appLanguage,
                                             countdownDate = countdownDate,
                                             countdownLabel = countdownLabel,
-                                            marketTickerSymbols = marketTickerSymbols,
                                             worldClockCities = worldClockCities,
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,
@@ -477,7 +470,6 @@ fun MainScreen(
                                     "ON_THIS_DAY" -> onThisDayEnabled
                                     "VISUAL_NEWS" -> visualNewsEnabled
                                     "COUNTDOWN" -> countdownEnabled
-                                    "MARKET" -> marketTickerEnabled
                                     "RADIO" -> radioEnabled
                                     "LYRICS" -> lyricsEnabled
                                     else -> false
@@ -510,7 +502,6 @@ fun MainScreen(
                                             appLanguage = appLanguage,
                                             countdownDate = countdownDate,
                                             countdownLabel = countdownLabel,
-                                            marketTickerSymbols = marketTickerSymbols,
                                             worldClockCities = worldClockCities,
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,
@@ -533,7 +524,6 @@ fun MainScreen(
                                             appLanguage = appLanguage,
                                             countdownDate = countdownDate,
                                             countdownLabel = countdownLabel,
-                                            marketTickerSymbols = marketTickerSymbols,
                                             worldClockCities = worldClockCities,
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,

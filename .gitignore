@@ -5,6 +5,11 @@
 .*
 # Re-include .gitignore so it can be tracked
 !.gitignore
+# Re-include GitHub Actions workflows
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
+!.github/workflows/*.yaml
 
 # --- ANDROID / GRADLE ---
 .gradle/

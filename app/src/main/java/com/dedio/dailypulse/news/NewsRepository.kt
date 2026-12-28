@@ -203,7 +203,7 @@ class NewsRepository {
      * @param html The input string potentially containing HTML.
      * @return Clean plain text string.
      */
-    private fun stripHtml(html: String): String {
+    internal fun stripHtml(html: String): String {
         var cleaned = html
         cleaned = cdataRegex.replace(cleaned, "")
         cleaned = htmlTagRegex.replace(cleaned, "")
@@ -227,7 +227,7 @@ class NewsRepository {
      * @param dateString The date string to parse.
      * @return Parsed [Date] or null if no format matched.
      */
-    private fun parseDate(dateString: String): Date? {
+    internal fun parseDate(dateString: String): Date? {
         val trimmed = dateString.trim()
         if (trimmed.isEmpty()) return null
         for (format in dateFormats) {

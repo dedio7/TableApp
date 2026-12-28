@@ -42,6 +42,7 @@ val PRESET_RADIOS = listOf(
     RadioStation("Rai Radio 1", "https://icestreaming.rai.it/1.mp3", "🇮🇹"),
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 fun RadioWidget(
     modifier: Modifier = Modifier,

@@ -222,7 +222,7 @@ private suspend fun fetchLatestVisualNews(language: String): List<VisualNews> {
     } else {
         listOf(
             "BBC News" to "https://feeds.bbci.co.uk/news/world/rss.xml",
-            "CNN" to "http://rss.cnn.com/rss/edition.rss"
+            "Reuters" to "https://www.reutersagency.com/feed/"
         )
     }
 
