@@ -45,6 +45,7 @@ data class BackgroundConfig(
     val isMusicPlaying: Boolean = false,
     val reducedAnimations: Boolean = false,
     val redNightMode: Boolean = false,
+    val photoBackgroundActive: Boolean = false,
 )
 
 @Composable
@@ -53,6 +54,15 @@ fun AmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    // When local photos are visible, PhotoSlideshowBackground renders behind this wrapper
+    // with its own legible scrim; skip the opaque atmosphere layers so photos show through.
+    if (config.photoBackgroundActive) {
+        Box(modifier = modifier.fillMaxSize()) {
+            content()
+        }
+        return
+    }
+
     if (config.redNightMode) {
         Box(modifier = modifier.fillMaxSize()) {
             Canvas(modifier = Modifier.fillMaxSize()) {

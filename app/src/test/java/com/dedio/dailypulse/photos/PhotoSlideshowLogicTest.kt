@@ -56,4 +56,63 @@ class PhotoSlideshowLogicTest {
         assertTrue(sanitized.contains("content://media/1"))
         assertTrue(sanitized.contains("file:///sdcard/pic.png"))
     }
+
+    @Test
+    fun testSanitizeLocalUris_removesDuplicatesAndKeepsOrder() {
+        val raw = listOf(
+            " content://media/2 ",
+            "content://media/1",
+            "content://media/2",
+            "http://example.com/remote.jpg",
+        )
+        assertEquals(listOf("content://media/2", "content://media/1"), PhotoSlideshowLogic.sanitizeLocalUris(raw))
+    }
+
+    @Test
+    fun testRemoveUnavailableUris_prunesRevokedWithoutTouchingValid() {
+        val selected = listOf("content://media/1", "content://media/2", "content://media/3")
+        val pruned = PhotoSlideshowLogic.removeUnavailableUris(
+            selectedUris = selected,
+            unavailableUris = listOf("content://media/2"),
+        )
+        assertEquals(listOf("content://media/1", "content://media/3"), pruned)
+        assertEquals(
+            selected,
+            PhotoSlideshowLogic.removeUnavailableUris(selected, listOf("content://media/999")),
+        )
+    }
+
+    @Test
+    fun testEncodeDecodeUris_roundTripAndCorruptFallback() {
+        val original = listOf("content://media/1", "file:///sdcard/pic.png", "https://remote.invalid/img.jpg")
+        val encoded = PhotoSlideshowLogic.encodeUris(original)
+        assertEquals(listOf("content://media/1", "file:///sdcard/pic.png"), PhotoSlideshowLogic.decodeUris(encoded))
+        assertEquals(emptyList<String>(), PhotoSlideshowLogic.decodeUris(null))
+        assertEquals(emptyList<String>(), PhotoSlideshowLogic.decodeUris("{corrupt"))
+    }
+
+    @Test
+    fun testResolveEffectiveConfig_requiresEnabledAndAvailableUris() {
+        val inactiveNoPhotos = PhotoSlideshowLogic.resolveEffectiveConfig(
+            enabled = true,
+            availableUris = emptyList(),
+            redNightMode = false,
+            powerSaver = false,
+            kenBurnsEnabled = true,
+            intervalSeconds = 15,
+        )
+        assertFalse(inactiveNoPhotos.isActive)
+        assertFalse(inactiveNoPhotos.kenBurnsActive)
+
+        val inactiveDisabled = PhotoSlideshowLogic.resolveEffectiveConfig(
+            enabled = false,
+            availableUris = listOf("content://media/1"),
+            redNightMode = false,
+            powerSaver = false,
+            kenBurnsEnabled = true,
+            intervalSeconds = 1,
+        )
+        assertFalse(inactiveDisabled.isActive)
+        assertEquals(5, inactiveDisabled.intervalSeconds)
+    }
 }

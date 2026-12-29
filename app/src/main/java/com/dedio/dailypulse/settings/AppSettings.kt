@@ -150,6 +150,8 @@ class AppSettings(private val context: Context) {
             merged.addAll(defaults)
             return merged.toList()
         }
+
+        fun normalizeCryptoRefreshMinutes(minutes: Int): Int = minutes.coerceIn(5, 60)
     }
 
     val clockType: Flow<String> = context.dataStore.data.map { it[CLOCK_TYPE] ?: "FLIP" }
@@ -381,6 +383,8 @@ class AppSettings(private val context: Context) {
         val spec = ScenePresets.getSpec(scene) ?: return
         context.dataStore.edit { prefs ->
             val currentScene = DashboardScene.fromId(prefs[ACTIVE_SCENE])
+            // Always refresh the custom snapshot when coming from CUSTOM so photo URIs,
+            // tree, interval, Ken Burns and ticker speed edits made under a preset are kept.
             if (currentScene == DashboardScene.CUSTOM || prefs[CUSTOM_SNAPSHOT_JSON].isNullOrBlank()) {
                 val snapshot = snapshotFromPreferences(prefs)
                 prefs[CUSTOM_SNAPSHOT_JSON] = ScenePresets.encodeSnapshot(snapshot)
@@ -397,9 +401,8 @@ class AppSettings(private val context: Context) {
             prefs[RED_NIGHT_MODE_ENABLED] = spec.redNightMode
             prefs[NIGHT_SHIFT_ENABLED] = spec.nightShiftEnabled
             prefs[SHOW_SECONDS] = spec.showSeconds
-            if (spec.redNightMode) {
-                prefs[PHOTO_SLIDESHOW_ENABLED] = false
-            }
+            // Photo enabled flag, URIs, tree, interval and Ken Burns stay untouched by presets;
+            // resolveEffectiveConfig pauses the slideshow whenever red night is active.
             prefs[ACTIVE_SCENE] = scene.id
         }
     }
@@ -423,6 +426,14 @@ class AppSettings(private val context: Context) {
                 prefs[POWER_SAVER_ENABLED] = snapshot.powerSaverEnabled
                 prefs[KEEP_AWAKE_MODE] = snapshot.keepAwakeMode
                 prefs[PHOTO_SLIDESHOW_ENABLED] = snapshot.photoSlideshowEnabled
+                prefs[PHOTO_URIS_JSON] = PhotoSlideshowLogic.encodeUris(snapshot.photoUris)
+                if (snapshot.photoTreeUri.isNullOrBlank()) {
+                    prefs.remove(PHOTO_TREE_URI)
+                } else {
+                    prefs[PHOTO_TREE_URI] = snapshot.photoTreeUri
+                }
+                prefs[PHOTO_INTERVAL_SECONDS] = PhotoSlideshowLogic.clampIntervalSeconds(snapshot.photoIntervalSeconds)
+                prefs[PHOTO_KEN_BURNS_ENABLED] = snapshot.photoKenBurnsEnabled
             }
             prefs[ACTIVE_SCENE] = DashboardScene.CUSTOM.id
         }
@@ -498,9 +509,11 @@ class AppSettings(private val context: Context) {
         context.dataStore.edit { it[CRYPTO_SHOW_24H_CHANGE] = show }
     }
 
-    val cryptoRefreshMinutes: Flow<Int> = context.dataStore.data.map { (it[CRYPTO_REFRESH_MINUTES] ?: 15).coerceIn(5, 60) }
+    val cryptoRefreshMinutes: Flow<Int> = context.dataStore.data.map {
+        normalizeCryptoRefreshMinutes(it[CRYPTO_REFRESH_MINUTES] ?: 15)
+    }
     suspend fun setCryptoRefreshMinutes(minutes: Int) {
-        context.dataStore.edit { it[CRYPTO_REFRESH_MINUTES] = minutes.coerceIn(5, 60) }
+        context.dataStore.edit { it[CRYPTO_REFRESH_MINUTES] = normalizeCryptoRefreshMinutes(minutes) }
     }
 
     val lastCryptoJson: Flow<String?> = context.dataStore.data.map { it[LAST_CRYPTO_JSON] }
@@ -547,6 +560,12 @@ class AppSettings(private val context: Context) {
             powerSaverEnabled = prefs[POWER_SAVER_ENABLED] ?: false,
             keepAwakeMode = prefs[KEEP_AWAKE_MODE] ?: KeepAwakeMode.OFF.id,
             photoSlideshowEnabled = prefs[PHOTO_SLIDESHOW_ENABLED] ?: false,
+            photoUris = PhotoSlideshowLogic.decodeUris(prefs[PHOTO_URIS_JSON]),
+            photoTreeUri = prefs[PHOTO_TREE_URI],
+            photoIntervalSeconds = PhotoSlideshowLogic.clampIntervalSeconds(
+                prefs[PHOTO_INTERVAL_SECONDS] ?: PhotoSlideshowLogic.DEFAULT_INTERVAL_SECONDS
+            ),
+            photoKenBurnsEnabled = prefs[PHOTO_KEN_BURNS_ENABLED] ?: true,
         )
     }
 

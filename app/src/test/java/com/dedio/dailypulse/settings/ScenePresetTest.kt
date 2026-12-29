@@ -1,6 +1,7 @@
 package com.dedio.dailypulse.settings
 
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.news.TickerSpeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -64,6 +65,12 @@ class ScenePresetTest {
             redNightModeEnabled = true,
             powerSaverEnabled = true,
             keepAwakeMode = KeepAwakeMode.WHILE_CHARGING.id,
+            newsTickerSpeed = TickerSpeed.FAST.id,
+            photoSlideshowEnabled = true,
+            photoUris = listOf("content://media/1", "content://media/2"),
+            photoTreeUri = "content://com.android.externalstorage.documents/tree/primary%3APhotos",
+            photoIntervalSeconds = 45,
+            photoKenBurnsEnabled = false,
         )
 
         val encoded = ScenePresets.encodeSnapshot(original)
@@ -74,6 +81,21 @@ class ScenePresetTest {
         assertNull(ScenePresets.decodeSnapshot(null))
         assertNull(ScenePresets.decodeSnapshot(""))
         assertNull(ScenePresets.decodeSnapshot("{corrupt"))
+    }
+
+    @Test
+    fun waveB_customizationValues_normalizeSafely() {
+        assertEquals(5, AppSettings.normalizeCryptoRefreshMinutes(1))
+        assertEquals(15, AppSettings.normalizeCryptoRefreshMinutes(15))
+        assertEquals(60, AppSettings.normalizeCryptoRefreshMinutes(999))
+
+        assertEquals(TickerSpeed.SLOW, TickerSpeed.fromId("SLOW"))
+        assertEquals(TickerSpeed.NORMAL, TickerSpeed.fromId(null))
+        assertEquals(TickerSpeed.NORMAL, TickerSpeed.fromId("UNKNOWN"))
+        assertEquals(TickerSpeed.FAST, TickerSpeed.fromId("FAST"))
+        assertEquals(35f, TickerSpeed.SLOW.pxPerSecond, 0.001f)
+        assertEquals(55f, TickerSpeed.NORMAL.pxPerSecond, 0.001f)
+        assertEquals(85f, TickerSpeed.FAST.pxPerSecond, 0.001f)
     }
 
     @Test

@@ -89,6 +89,10 @@ data class CustomDashboardSnapshot(
     val powerSaverEnabled: Boolean = false,
     val keepAwakeMode: String = KeepAwakeMode.OFF.id,
     val photoSlideshowEnabled: Boolean = false,
+    val photoUris: List<String> = emptyList(),
+    val photoTreeUri: String? = null,
+    val photoIntervalSeconds: Int = 30,
+    val photoKenBurnsEnabled: Boolean = true,
 )
 
 object ScenePresets {

@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,7 +47,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dedio.dailypulse.background.Atmosphere
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.clock.ClockType
+import com.dedio.dailypulse.news.TickerSpeed
+import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import com.dedio.dailypulse.ui.i18n.LocalStrings
+import com.dedio.dailypulse.ui.main.MainScreenViewModel
 import com.dedio.dailypulse.ui.main.SceneConfirmationDialog
 import com.dedio.dailypulse.ui.main.sceneLabel
 import com.dedio.dailypulse.weather.WeatherLocation
@@ -78,6 +82,8 @@ fun SettingsPanel(
     visible: Boolean,
     onDismiss: () -> Unit,
     onNewsRefresh: () -> Unit = {},
+    photoStatus: MainScreenViewModel.PhotoStatus = MainScreenViewModel.PhotoStatus(),
+    onClearLocalPhotos: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings(context) }
@@ -115,6 +121,47 @@ fun SettingsPanel(
     val cryptoEnabled by appSettings.cryptoEnabled.collectAsStateWithLifecycle(initialValue = false)
     val cryptoCoins by appSettings.cryptoCoins.collectAsStateWithLifecycle(initialValue = CryptoLogic.DEFAULT_COINS)
     val cryptoCurrency by appSettings.cryptoCurrency.collectAsStateWithLifecycle(initialValue = "EUR")
+    val cryptoRefreshMinutes by appSettings.cryptoRefreshMinutes.collectAsStateWithLifecycle(initialValue = 15)
+    val cryptoShow24h by appSettings.cryptoShow24hChange.collectAsStateWithLifecycle(initialValue = true)
+
+    val photoUris by appSettings.photoUris.collectAsStateWithLifecycle(initialValue = emptyList())
+    val photoTreeUri by appSettings.photoTreeUri.collectAsStateWithLifecycle(initialValue = null)
+    val photoSlideshowEnabled by appSettings.photoSlideshowEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val photoIntervalSeconds by appSettings.photoIntervalSeconds.collectAsStateWithLifecycle(initialValue = 30)
+    val photoKenBurnsEnabled by appSettings.photoKenBurnsEnabled.collectAsStateWithLifecycle(initialValue = true)
+
+    val tickerSpeedRaw by appSettings.newsTickerSpeed.collectAsStateWithLifecycle(initialValue = TickerSpeed.NORMAL.id)
+    val tickerSpeed = TickerSpeed.fromId(tickerSpeedRaw)
+
+    val multiplePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val stringUris = uris.map { uri ->
+                PhotoSlideshowLogic.takePersistableReadPermission(context, uri)
+                uri.toString()
+            }
+            scope.launch {
+                val combined = PhotoSlideshowLogic.sanitizeLocalUris(photoUris + stringUris)
+                appSettings.setPhotoUris(combined)
+                appSettings.setPhotoSlideshowEnabled(true)
+                appSettings.markCustomized()
+            }
+        }
+    }
+
+    val treePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            PhotoSlideshowLogic.takePersistableReadPermission(context, uri)
+            scope.launch {
+                appSettings.setPhotoTreeUri(uri.toString())
+                appSettings.setPhotoSlideshowEnabled(true)
+                appSettings.markCustomized()
+            }
+        }
+    }
     val sunriseModeEnabled by appSettings.sunriseModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     
     val onThisDayEnabled by appSettings.onThisDayEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -148,6 +195,7 @@ fun SettingsPanel(
 
     var pendingSceneConfirm by remember { mutableStateOf<DashboardScene?>(null) }
     var showAutostartGuide by remember { mutableStateOf(false) }
+    var intervalDraft by remember(photoIntervalSeconds) { mutableFloatStateOf(photoIntervalSeconds.toFloat()) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasCoarseLocationPermission by remember {
@@ -441,6 +489,137 @@ fun SettingsPanel(
                     AtmosphereGallery(selected = atmosphereName, onSelect = { scope.launch { appSettings.setAtmosphereName(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                 }
 
+                // ─── 2B. LOCAL PHOTO SLIDESHOW ───
+                SettingGroup(title = strings.localPhotosSection) {
+                    SettingSwitch(
+                        label = strings.photoSlideshowEnabledLabel,
+                        checked = photoSlideshowEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                appSettings.setPhotoSlideshowEnabled(enabled)
+                                appSettings.markCustomized()
+                            }
+                        },
+                        horizontalPadding = 0.dp,
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.photoCountsLabel.format(
+                            photoStatus.selectedCount,
+                            photoStatus.validCount,
+                            photoStatus.revokedCount,
+                        ),
+                        color = if (photoStatus.revokedCount > 0) Color(0xFFFFB74D) else TextSecondary,
+                        fontSize = 11.sp,
+                    )
+
+                    if (photoSlideshowEnabled && redNightModeEnabled) {
+                        Text(
+                            text = strings.photoRedNightSuppressed,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoSlideshowEnabled && photoStatus.validCount == 0) {
+                        Text(
+                            text = strings.photoNoValidFallback,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            strings.photoPickFilesLabel to {
+                                multiplePhotoLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            strings.photoPickFolderLabel to { treePickerLauncher.launch(null) },
+                        ).forEach { (label, action) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentBlue.copy(alpha = 0.2f))
+                                    .border(1.dp, AccentBlue, RoundedCornerShape(8.dp))
+                                    .clickable(onClick = { action() })
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            strings.photoRemoveSelectedLabel to {
+                                scope.launch {
+                                    appSettings.setPhotoUris(emptyList())
+                                    appSettings.markCustomized()
+                                }
+                            },
+                            strings.photoClearAllLabel to {
+                                scope.launch {
+                                    appSettings.clearLocalPhotos()
+                                    onClearLocalPhotos()
+                                    appSettings.markCustomized()
+                                }
+                            },
+                        ).forEach { (label, action) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SurfaceBg)
+                                    .border(1.dp, DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable(onClick = { action() })
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = strings.photoIntervalLabel.format(intervalDraft.toInt()),
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                    )
+                    Slider(
+                        value = intervalDraft,
+                        onValueChange = { intervalDraft = it },
+                        onValueChangeFinished = {
+                            scope.launch {
+                                appSettings.setPhotoIntervalSeconds(intervalDraft.toInt())
+                                appSettings.markCustomized()
+                            }
+                        },
+                        valueRange = PhotoSlideshowLogic.MIN_INTERVAL_SECONDS.toFloat()..PhotoSlideshowLogic.MAX_INTERVAL_SECONDS.toFloat(),
+                    )
+                    SettingSwitch(
+                        label = strings.photoKenBurnsLabel,
+                        checked = photoKenBurnsEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                appSettings.setPhotoKenBurnsEnabled(enabled)
+                                appSettings.markCustomized()
+                            }
+                        },
+                        horizontalPadding = 0.dp,
+                    )
+                }
+
                 // ─── 3. WIDGETS & FEATURES ───
                 SettingGroup(title = strings.widgetsFeaturesSection) {
                     SettingLabel(label = if(appLanguage == "IT") "GESTIONE WIDGET" else "WIDGET MANAGEMENT", horizontalPadding = 0.dp)
@@ -555,6 +734,35 @@ fun SettingsPanel(
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = strings.cryptoRefreshLabel, color = TextSecondary, fontSize = 11.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5, 15, 30, 60).forEach { minutes ->
+                                val isSelected = cryptoRefreshMinutes == minutes
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 36.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable { scope.launch { appSettings.setCryptoRefreshMinutes(minutes) } }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = "${minutes}m", color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SettingSwitch(
+                            label = strings.cryptoShow24hLabel,
+                            checked = cryptoShow24h,
+                            onCheckedChange = { scope.launch { appSettings.setCryptoShow24hChange(it) } },
+                            horizontalPadding = 0.dp,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -682,6 +890,34 @@ fun SettingsPanel(
                     SettingSwitch(label = strings.batteryEnabledLabel, checked = batteryEnabled, onCheckedChange = { scope.launch { appSettings.setBatteryEnabled(it) } }, horizontalPadding = 0.dp)
                     SettingSwitch(label = strings.newsEnabledLabel, checked = newsEnabled, onCheckedChange = { scope.launch { appSettings.setNewsEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     if (newsEnabled) {
+                        SettingLabel(label = strings.tickerSpeedLabel, horizontalPadding = 0.dp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                TickerSpeed.SLOW to strings.tickerSpeedSlow,
+                                TickerSpeed.NORMAL to strings.tickerSpeedNormal,
+                                TickerSpeed.FAST to strings.tickerSpeedFast,
+                            ).forEach { (speed, label) ->
+                                val isSelected = tickerSpeed == speed
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                appSettings.setNewsTickerSpeed(speed.id)
+                                                appSettings.markCustomized()
+                                            }
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
                         TextButton(onClick = onNewsRefresh) {
                             Text(strings.newsRefreshButton, color = AccentBlue, fontSize = 12.sp)
                         }

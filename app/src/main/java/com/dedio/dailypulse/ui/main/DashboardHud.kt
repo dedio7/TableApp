@@ -293,3 +293,32 @@ fun BrightnessGestureToast(
         }
     }
 }
+
+@Composable
+fun PhotoRevokedToast(
+    visible: Boolean,
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color.Black.copy(alpha = 0.78f))
+                .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = message,
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 12.sp,
+                maxLines = 2,
+            )
+        }
+    }
+}

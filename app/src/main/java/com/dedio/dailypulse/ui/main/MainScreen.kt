@@ -44,6 +44,7 @@ import com.dedio.dailypulse.clock.DateWidget
 import com.dedio.dailypulse.clock.WorldClockWidget
 import com.dedio.dailypulse.countdown.CountdownWidget
 import com.dedio.dailypulse.crypto.CryptoWidget
+import com.dedio.dailypulse.photos.PhotoSlideshowBackground
 import com.dedio.dailypulse.history.OnThisDayWidget
 import com.dedio.dailypulse.inspiration.DiscoveryWidget
 import com.dedio.dailypulse.inspiration.InspirationWidget
@@ -223,6 +224,7 @@ fun MainScreen(
     val newsEnabled by viewModel.newsEnabled.collectAsStateWithLifecycle()
     val newsRefreshMinutes by viewModel.newsRefreshMinutes.collectAsStateWithLifecycle()
     val newsSources by viewModel.newsSources.collectAsStateWithLifecycle()
+    val newsTickerSpeed by viewModel.newsTickerSpeed.collectAsStateWithLifecycle()
     val weatherEnabled by viewModel.weatherEnabled.collectAsStateWithLifecycle()
     val weatherLat by viewModel.weatherLat.collectAsStateWithLifecycle()
     val weatherLon by viewModel.weatherLon.collectAsStateWithLifecycle()
@@ -267,6 +269,9 @@ fun MainScreen(
     val isSleepScheduleActive by viewModel.isSleepScheduleActive.collectAsStateWithLifecycle()
     val allowScreenOffInSleep by viewModel.allowScreenOffInSleep.collectAsStateWithLifecycle()
     val chargeDockScene by viewModel.chargeDockScene.collectAsStateWithLifecycle()
+    val photoConfig by viewModel.photoSlideshowConfig.collectAsStateWithLifecycle()
+    val photoStatus by viewModel.photoStatus.collectAsStateWithLifecycle()
+    val photoRevokedNotice by viewModel.photoRevokedNotice.collectAsStateWithLifecycle()
 
     // --- UX Idle & Idle-Dim Logic ---
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -293,6 +298,13 @@ fun MainScreen(
         if (gestureToastVisible) {
             delay(2.seconds)
             gestureToastVisible = false
+        }
+    }
+
+    LaunchedEffect(photoRevokedNotice) {
+        if (photoRevokedNotice > 0) {
+            delay(4.seconds)
+            viewModel.dismissPhotoRevokedNotice()
         }
     }
 
@@ -365,12 +377,13 @@ fun MainScreen(
         sunriseManager.rememberSunriseProgress()
     } else 0f
 
-    val config = remember(atmosphere, mediaInfo.isPlaying, sunriseProgress, effectiveReducedAnimations, effectiveRedNightMode) {
+    val config = remember(atmosphere, mediaInfo.isPlaying, sunriseProgress, effectiveReducedAnimations, effectiveRedNightMode, photoConfig.isActive) {
         BackgroundConfig(
             atmosphere = atmosphere,
             isMusicPlaying = mediaInfo.isPlaying && !effectiveRedNightMode,
             reducedAnimations = effectiveReducedAnimations,
             redNightMode = effectiveRedNightMode,
+            photoBackgroundActive = photoConfig.isActive,
         )
     }
 
@@ -391,31 +404,45 @@ fun MainScreen(
 
     ProvideLocalization(appLanguage) {
         val strings = LocalStrings.current
-        AmbientBackground(config = config, modifier = Modifier.fillMaxSize()) {
-            BoxWithConstraints(
-                modifier = modifier
-                    .fillMaxSize()
-                    .then(
-                        if (!isDreamMode) {
-                            Modifier.pointerInput(Unit) {
-                                awaitEachGesture {
-                                    awaitFirstDown(pass = PointerEventPass.Initial)
-                                    lastInteraction = System.currentTimeMillis()
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (photoConfig.isActive) {
+                PhotoSlideshowBackground(
+                    uris = photoConfig.validUris,
+                    intervalSeconds = photoConfig.intervalSeconds,
+                    kenBurnsEnabled = photoConfig.kenBurnsActive,
+                    onUriFailed = { badUri ->
+                        viewModel.handleFailedPhotoUri(badUri)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            AmbientBackground(config = config, modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(
+                    modifier = modifier
+                        .fillMaxSize()
+                        .then(
+                            if (!isDreamMode) {
+                                Modifier.pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        awaitFirstDown(pass = PointerEventPass.Initial)
+                                        lastInteraction = System.currentTimeMillis()
+                                    }
                                 }
-                            }
-                        } else Modifier
-                    )
-                    .then(
-                        if (antiBurnInEnabled) {
-                            Modifier.layout { measurable, constraints ->
-                                val placeable = measurable.measure(constraints)
-                                layout(placeable.width, placeable.height) {
-                                    placeable.placeRelative(burnInOffset.x.toInt(), burnInOffset.y.toInt())
+                            } else Modifier
+                        )
+                        .then(
+                            if (antiBurnInEnabled) {
+                                Modifier.layout { measurable, constraints ->
+                                    val placeable = measurable.measure(constraints)
+                                    layout(placeable.width, placeable.height) {
+                                        placeable.placeRelative(burnInOffset.x.toInt(), burnInOffset.y.toInt())
+                                    }
                                 }
-                            }
-                        } else Modifier
-                    )
-            ) {
+                            } else Modifier
+                        )
+                ) {
                 val screenHeight = this.maxHeight
                 val isSmallHeight = screenHeight < 500.dp
                 val isPortrait = this.maxWidth < screenHeight
@@ -808,6 +835,7 @@ fun MainScreen(
                             enabledSources = newsSources,
                             language = appLanguage,
                             powerSaver = powerSaverEnabled,
+                            tickerSpeed = newsTickerSpeed,
                         )
                     }
                 }
@@ -818,9 +846,20 @@ fun MainScreen(
                     strings = strings,
                     modifier = Modifier.align(Alignment.Center).zIndex(20f),
                 )
+                PhotoRevokedToast(
+                    visible = photoRevokedNotice > 0 && !gestureToastVisible,
+                    message = strings.photoRevokedNotice.format(photoRevokedNotice),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp).zIndex(20f),
+                )
             }
 
-            SettingsPanel(visible = settingsOpen, onDismiss = { settingsOpen = false }) { newsRefreshTrigger++ }
+            SettingsPanel(
+                visible = settingsOpen,
+                onDismiss = { settingsOpen = false },
+                onNewsRefresh = { newsRefreshTrigger++ },
+                photoStatus = photoStatus,
+                onClearLocalPhotos = { viewModel.clearLocalPhotos() },
+            )
 
             SceneConfirmationDialog(
                 pendingScene = pendingSceneConfirm,
@@ -847,5 +886,6 @@ fun MainScreen(
                 )
             }
         }
+    }
     }
 }

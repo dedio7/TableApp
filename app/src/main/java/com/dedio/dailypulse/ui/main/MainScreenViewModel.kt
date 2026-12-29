@@ -14,11 +14,15 @@ import com.dedio.dailypulse.settings.AppSettings
 import com.dedio.dailypulse.settings.DashboardScene
 import com.dedio.dailypulse.settings.DisplayDensity
 import com.dedio.dailypulse.settings.KeepAwakeMode
+import com.dedio.dailypulse.news.TickerSpeed
+import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -124,6 +128,8 @@ class MainScreenViewModel(
     val newsEnabled = appSettings.newsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
     val newsRefreshMinutes = appSettings.newsRefreshMinutes.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
     val newsSources = appSettings.newsSources.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+    val newsTickerSpeed = appSettings.newsTickerSpeed.map { TickerSpeed.fromId(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TickerSpeed.NORMAL)
 
     val weatherEnabled = appSettings.weatherEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
     val weatherLat = appSettings.weatherLatitude.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 41.9028)
@@ -195,6 +201,71 @@ class MainScreenViewModel(
     val chargeDockScene = appSettings.chargeDockScene
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "NONE")
 
+    val photoSlideshowEnabled = appSettings.photoSlideshowEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val photoUris = appSettings.photoUris.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val photoTreeUri = appSettings.photoTreeUri.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val photoIntervalSeconds = appSettings.photoIntervalSeconds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 30)
+    val photoKenBurnsEnabled = appSettings.photoKenBurnsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    private val _validPhotoUris = MutableStateFlow<List<String>>(emptyList())
+    val validPhotoUris: StateFlow<List<String>> = _validPhotoUris.asStateFlow()
+
+    private val _blockedPhotoUris = MutableStateFlow<Set<String>>(emptySet())
+    private val _photoRevokedNotice = MutableStateFlow(0)
+    val photoRevokedNotice: StateFlow<Int> = _photoRevokedNotice.asStateFlow()
+
+    data class PhotoStatus(
+        val selectedCount: Int = 0,
+        val validCount: Int = 0,
+        val revokedCount: Int = 0,
+    )
+
+    private val _photoStatus = MutableStateFlow(PhotoStatus())
+    val photoStatus: StateFlow<PhotoStatus> = _photoStatus.asStateFlow()
+
+    data class ResolvedPhotoConfig(
+        val isActive: Boolean,
+        val validUris: List<String>,
+        val intervalSeconds: Int,
+        val kenBurnsActive: Boolean,
+    )
+
+    private data class PhotoBaseInputs(
+        val enabled: Boolean,
+        val validUris: List<String>,
+        val redNight: Boolean,
+        val powerSaver: Boolean,
+        val intervalSeconds: Int,
+    )
+
+    fun dismissPhotoRevokedNotice() {
+        _photoRevokedNotice.value = 0
+    }
+
+    fun clearLocalPhotos() {
+        viewModelScope.launch {
+            _blockedPhotoUris.value = emptySet()
+            _validPhotoUris.value = emptyList()
+            _photoRevokedNotice.value = 0
+            appSettings.clearLocalPhotos()
+        }
+    }
+
+    /** Removes a revoked or undecodable URI without crashing, whether picked or tree-derived. */
+    fun handleFailedPhotoUri(badUri: String) {
+        viewModelScope.launch {
+            _blockedPhotoUris.update { it + badUri }
+            _validPhotoUris.update { uris -> uris.filter { it != badUri } }
+            val current = photoUris.value
+            val sanitized = PhotoSlideshowLogic.sanitizeLocalUris(current)
+            val updated = PhotoSlideshowLogic.removeUnavailableUris(current, listOf(badUri))
+            if (updated.size != sanitized.size) {
+                appSettings.setPhotoUris(updated)
+            }
+            _photoRevokedNotice.value = maxOf(_photoRevokedNotice.value, 1)
+        }
+    }
+
     // --- Burn-in Protection ---
     private val _burnInOffset = MutableStateFlow(Offset.Zero)
     val burnInOffset: StateFlow<Offset> = _burnInOffset.asStateFlow()
@@ -249,6 +320,31 @@ class MainScreenViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
 
+    val photoSlideshowConfig: StateFlow<ResolvedPhotoConfig> = combine(
+        photoSlideshowEnabled,
+        _validPhotoUris,
+        effectiveRedNightMode,
+        powerSaverEnabled,
+        photoIntervalSeconds,
+    ) { enabled, valid, redNight, powerSaver, interval ->
+        PhotoBaseInputs(enabled, valid, redNight, powerSaver, interval)
+    }.combine(photoKenBurnsEnabled) { base, kenBurns ->
+        val effective = PhotoSlideshowLogic.resolveEffectiveConfig(
+            enabled = base.enabled,
+            availableUris = base.validUris,
+            redNightMode = base.redNight,
+            powerSaver = base.powerSaver,
+            kenBurnsEnabled = kenBurns,
+            intervalSeconds = base.intervalSeconds,
+        )
+        ResolvedPhotoConfig(
+            isActive = effective.isActive,
+            validUris = base.validUris,
+            intervalSeconds = effective.intervalSeconds,
+            kenBurnsActive = effective.kenBurnsActive,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ResolvedPhotoConfig(false, emptyList(), 30, true))
+
     // --- Dynamic Location Tracking ---
     private val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 
@@ -277,6 +373,37 @@ class MainScreenViewModel(
             while (true) {
                 refreshLocationIfGpsEnabled()
                 delay(60.minutes)
+            }
+        }
+
+        // 3. Resolve valid local photos off the main thread, pruning revoked/cancelled URIs safely
+        viewModelScope.launch {
+            combine(photoUris, photoTreeUri) { uris, tree -> uris to tree }.collectLatest { (uris, tree) ->
+                val res = withContext(Dispatchers.IO) {
+                    PhotoSlideshowLogic.resolveValidLocalPhotos(context, uris, tree)
+                }
+                val cleanValid = res.validUris.filter { it !in _blockedPhotoUris.value }
+                val sanitizedSelected = PhotoSlideshowLogic.sanitizeLocalUris(uris)
+                val prunedSelected = PhotoSlideshowLogic.removeUnavailableUris(uris, res.revokedUris)
+                val treeRevoked = !tree.isNullOrBlank() && tree in res.revokedUris
+                _photoStatus.value = PhotoStatus(
+                    selectedCount = res.selectedCount,
+                    validCount = cleanValid.size,
+                    revokedCount = res.revokedCount,
+                )
+                _validPhotoUris.value = cleanValid
+                if (prunedSelected.size != sanitizedSelected.size || treeRevoked) {
+                    if (prunedSelected.size != sanitizedSelected.size) {
+                        appSettings.setPhotoUris(prunedSelected)
+                    }
+                    if (treeRevoked) {
+                        appSettings.setPhotoTreeUri(null)
+                    }
+                    _photoRevokedNotice.value = maxOf(
+                        _photoRevokedNotice.value,
+                        res.revokedCount.coerceAtLeast(1),
+                    )
+                }
             }
         }
     }

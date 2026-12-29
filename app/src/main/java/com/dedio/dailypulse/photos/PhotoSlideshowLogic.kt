@@ -16,6 +16,8 @@ data class SlideshowEffectiveConfig(
 data class PhotoResolutionResult(
     val validUris: List<String>,
     val revokedCount: Int,
+    val selectedCount: Int = validUris.size + revokedCount,
+    val revokedUris: List<String> = emptyList(),
 )
 
 object PhotoSlideshowLogic {
@@ -74,6 +76,18 @@ object PhotoSlideshowLogic {
             lower.startsWith("android.resource://")
     }
 
+    /**
+     * Returns only selected local URIs that are not known to be revoked/deleted,
+     * preserving order and removing blanks, duplicates and non-local schemes.
+     */
+    fun removeUnavailableUris(
+        selectedUris: List<String>,
+        unavailableUris: Collection<String>,
+    ): List<String> {
+        val blocked = unavailableUris.map { it.trim() }.toSet()
+        return sanitizeLocalUris(selectedUris).filter { it !in blocked }
+    }
+
     fun encodeUris(uris: List<String>): String {
         return json.encodeToString(sanitizeLocalUris(uris))
     }
@@ -111,8 +125,9 @@ object PhotoSlideshowLogic {
 
     /**
      * Queries a SAF directory tree URI for child image documents without needing broad storage permissions.
+     * Returns null when the tree URI can no longer be queried (revoked permission / deleted folder).
      */
-    fun listImagesFromTreeUri(context: Context, treeUriString: String): List<String> {
+    internal fun listImagesFromTreeUriOrNull(context: Context, treeUriString: String): List<String>? {
         return try {
             val treeUri = treeUriString.toUri()
             val docId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -136,8 +151,12 @@ object PhotoSlideshowLogic {
             }
             found.sortedBy { it.first.lowercase() }.map { it.second }
         } catch (_: Exception) {
-            emptyList()
+            null
         }
+    }
+
+    fun listImagesFromTreeUri(context: Context, treeUriString: String): List<String> {
+        return listImagesFromTreeUriOrNull(context, treeUriString) ?: emptyList()
     }
 
     fun resolveValidLocalPhotos(
@@ -145,21 +164,34 @@ object PhotoSlideshowLogic {
         selectedUris: List<String>,
         treeUri: String?,
     ): PhotoResolutionResult {
-        val treeUris = if (!treeUri.isNullOrBlank()) listImagesFromTreeUri(context, treeUri) else emptyList()
+        val safeTreeUri = treeUri?.takeIf { it.isNotBlank() && isAllowedLocalScheme(it) }
+        val treeImages = safeTreeUri?.let { listImagesFromTreeUriOrNull(context, it) }
+        val treeUris = treeImages ?: emptyList()
+        // A null result means the tree query failed (permission revoked or folder deleted).
+        val revokedTreeUris = if (safeTreeUri != null && treeImages == null) listOf(safeTreeUri) else emptyList()
         val combined = sanitizeLocalUris(selectedUris + treeUris)
         if (combined.isEmpty()) {
-            val revokedTree = if (!treeUri.isNullOrBlank()) 1 else 0
-            return PhotoResolutionResult(validUris = emptyList(), revokedCount = revokedTree)
+            return PhotoResolutionResult(
+                validUris = emptyList(),
+                revokedCount = revokedTreeUris.size,
+                selectedCount = 0,
+                revokedUris = revokedTreeUris,
+            )
         }
         val valid = mutableListOf<String>()
-        var revoked = 0
+        val revokedUris = mutableListOf<String>()
         combined.forEach { uriStr ->
             if (isUriReadable(context, uriStr)) {
                 valid.add(uriStr)
             } else {
-                revoked++
+                revokedUris.add(uriStr)
             }
         }
-        return PhotoResolutionResult(validUris = valid, revokedCount = revoked)
+        return PhotoResolutionResult(
+            validUris = valid,
+            revokedCount = revokedUris.size + revokedTreeUris.size,
+            selectedCount = combined.size,
+            revokedUris = revokedUris + revokedTreeUris,
+        )
     }
 }
