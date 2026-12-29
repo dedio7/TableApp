@@ -114,6 +114,7 @@ dependencies {
 
   // Media3 (ExoPlayer)
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.media3.exoplayer.hls)
   implementation(libs.androidx.media3.ui)
 
   // Local tests

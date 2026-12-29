@@ -10,6 +10,8 @@ import com.dedio.dailypulse.crypto.CryptoCurrency
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.news.TickerSpeed
 import com.dedio.dailypulse.photos.PhotoSlideshowLogic
+import com.dedio.dailypulse.radio.RadioConfig
+import com.dedio.dailypulse.radio.RadioStation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -82,6 +84,9 @@ class AppSettings(private val context: Context) {
         // "market_ticker_enabled", "market_ticker_symbols" (widget removed — simulated data)
 
         val RADIO_ENABLED = booleanPreferencesKey("radio_enabled")
+        val RADIO_CUSTOM_STATIONS_JSON = stringPreferencesKey("radio_custom_stations_json")
+        val RADIO_LAST_STATION_ID = stringPreferencesKey("radio_last_station_id")
+        val RADIO_FAVORITE_STATION_IDS = stringSetPreferencesKey("radio_favorite_station_ids")
         val LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
 
         // Wave: Old-device reliability (scenes, screen management, honest cache)
@@ -323,6 +328,24 @@ class AppSettings(private val context: Context) {
 
     val radioEnabled: Flow<Boolean> = context.dataStore.data.map { it[RADIO_ENABLED] ?: false }
     suspend fun setRadioEnabled(enabled: Boolean) { context.dataStore.edit { it[RADIO_ENABLED] = enabled } }
+
+    val radioCustomStations: Flow<List<RadioStation>> = context.dataStore.data.map {
+        RadioConfig.decode(it[RADIO_CUSTOM_STATIONS_JSON])
+    }
+    suspend fun setRadioCustomStations(stations: List<RadioStation>) {
+        context.dataStore.edit { it[RADIO_CUSTOM_STATIONS_JSON] = RadioConfig.encode(stations.filter(RadioStation::isCustom)) }
+    }
+
+    val radioLastStationId: Flow<String?> = context.dataStore.data.map { it[RADIO_LAST_STATION_ID] }
+    val radioFavoriteStationIds: Flow<Set<String>> = context.dataStore.data.map { it[RADIO_FAVORITE_STATION_IDS] ?: emptySet() }
+    suspend fun setRadioFavoriteStationIds(ids: Set<String>) {
+        context.dataStore.edit { it[RADIO_FAVORITE_STATION_IDS] = ids }
+    }
+    suspend fun setRadioLastStationId(id: String?) {
+        context.dataStore.edit {
+            if (id.isNullOrBlank()) it.remove(RADIO_LAST_STATION_ID) else it[RADIO_LAST_STATION_ID] = id
+        }
+    }
 
     val lyricsEnabled: Flow<Boolean> = context.dataStore.data.map { it[LYRICS_ENABLED] ?: false }
     suspend fun setLyricsEnabled(enabled: Boolean) { context.dataStore.edit { it[LYRICS_ENABLED] = enabled } }
