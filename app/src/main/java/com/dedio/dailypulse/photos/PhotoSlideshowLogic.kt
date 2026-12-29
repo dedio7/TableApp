@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.Log
 import androidx.core.net.toUri
 import kotlinx.serialization.json.Json
 
@@ -25,7 +26,11 @@ object PhotoSlideshowLogic {
     const val MIN_INTERVAL_SECONDS = 5
     const val MAX_INTERVAL_SECONDS = 300
     const val DEFAULT_INTERVAL_SECONDS = 30
-    private const val MAX_TREE_PHOTOS = 200
+    /** Bounded selection prevents Android Photo Picker from stalling while preparing huge/cloud media sets. */
+    const val MAX_SELECTED_PHOTOS = 50
+    const val VALIDATION_TIMEOUT_MS = 15_000L
+    private const val MAX_TREE_PHOTOS = MAX_SELECTED_PHOTOS
+    internal const val TAG = "DailyPulsePhotos"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -113,14 +118,46 @@ object PhotoSlideshowLogic {
         }
     }
 
-    fun isUriReadable(context: Context, uriString: String): Boolean {
-        if (!isAllowedLocalScheme(uriString)) return false
+    /** Keeps at most [MAX_SELECTED_PHOTOS] distinct, local URIs in stable order. */
+    fun limitSelectedUris(rawUris: List<String>, maxCount: Int = MAX_SELECTED_PHOTOS): List<String> {
+        return sanitizeLocalUris(rawUris).take(maxCount.coerceAtLeast(0))
+    }
+
+    /** Bounds picked URIs first, then fills the remaining budget with SAF folder images. */
+    fun mergePhotoUris(
+        selectedUris: List<String>,
+        treeUris: List<String>,
+        maxCount: Int = MAX_SELECTED_PHOTOS,
+    ): List<String> {
+        val selectedLimited = limitSelectedUris(selectedUris, maxCount)
+        val treeAllowance = (maxCount - selectedLimited.size).coerceAtLeast(0)
+        return sanitizeLocalUris(selectedLimited + limitSelectedUris(treeUris, treeAllowance)).take(maxCount)
+    }
+
+    private enum class UriReadStatus {
+        READABLE, SECURITY_ERROR, IO_ERROR, OTHER_ERROR, NOT_LOCAL,
+    }
+
+    private fun checkUriReadable(context: Context, uriString: String): UriReadStatus {
+        if (!isAllowedLocalScheme(uriString)) return UriReadStatus.NOT_LOCAL
         return try {
             val uri = uriString.toUri()
-            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+            if (context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } == true) {
+                UriReadStatus.READABLE
+            } else {
+                UriReadStatus.IO_ERROR
+            }
+        } catch (_: SecurityException) {
+            UriReadStatus.SECURITY_ERROR
+        } catch (_: java.io.IOException) {
+            UriReadStatus.IO_ERROR
         } catch (_: Exception) {
-            false
+            UriReadStatus.OTHER_ERROR
         }
+    }
+
+    fun isUriReadable(context: Context, uriString: String): Boolean {
+        return checkUriReadable(context, uriString) == UriReadStatus.READABLE
     }
 
     /**
@@ -159,18 +196,26 @@ object PhotoSlideshowLogic {
         return listImagesFromTreeUriOrNull(context, treeUriString) ?: emptyList()
     }
 
+    /**
+     * Resolves readable local photos off the main thread, bounded to [MAX_SELECTED_PHOTOS].
+     * [shouldContinue] lets a cancelled/timed-out validation abort promptly.
+     * Logs only counters and timings, never personal URI values.
+     */
     fun resolveValidLocalPhotos(
         context: Context,
         selectedUris: List<String>,
         treeUri: String?,
+        shouldContinue: () -> Boolean = { true },
     ): PhotoResolutionResult {
+        val startedAt = System.currentTimeMillis()
         val safeTreeUri = treeUri?.takeIf { it.isNotBlank() && isAllowedLocalScheme(it) }
-        val treeImages = safeTreeUri?.let { listImagesFromTreeUriOrNull(context, it) }
+        val treeImages = if (shouldContinue()) safeTreeUri?.let { listImagesFromTreeUriOrNull(context, it) } else null
         val treeUris = treeImages ?: emptyList()
         // A null result means the tree query failed (permission revoked or folder deleted).
         val revokedTreeUris = if (safeTreeUri != null && treeImages == null) listOf(safeTreeUri) else emptyList()
-        val combined = sanitizeLocalUris(selectedUris + treeUris)
+        val combined = mergePhotoUris(selectedUris, treeUris)
         if (combined.isEmpty()) {
+            Log.d(TAG, "resolve selected=0 checked=0 valid=0 revoked=${revokedTreeUris.size} durationMs=${System.currentTimeMillis() - startedAt}")
             return PhotoResolutionResult(
                 validUris = emptyList(),
                 revokedCount = revokedTreeUris.size,
@@ -180,13 +225,33 @@ object PhotoSlideshowLogic {
         }
         val valid = mutableListOf<String>()
         val revokedUris = mutableListOf<String>()
+        var securityErrors = 0
+        var ioErrors = 0
+        var cancelled = false
         combined.forEach { uriStr ->
-            if (isUriReadable(context, uriStr)) {
-                valid.add(uriStr)
-            } else {
-                revokedUris.add(uriStr)
+            if (!shouldContinue()) {
+                cancelled = true
+                return@forEach
+            }
+            when (checkUriReadable(context, uriStr)) {
+                UriReadStatus.READABLE -> valid.add(uriStr)
+                UriReadStatus.SECURITY_ERROR -> {
+                    securityErrors++
+                    revokedUris.add(uriStr)
+                }
+                UriReadStatus.IO_ERROR -> {
+                    ioErrors++
+                    revokedUris.add(uriStr)
+                }
+                UriReadStatus.OTHER_ERROR, UriReadStatus.NOT_LOCAL -> revokedUris.add(uriStr)
             }
         }
+        Log.d(
+            TAG,
+            "resolve checked=$combined.size valid=${valid.size} revoked=${revokedUris.size} " +
+                "securityErrors=$securityErrors ioErrors=$ioErrors treeRevoked=${revokedTreeUris.size} " +
+                "cancelled=$cancelled durationMs=${System.currentTimeMillis() - startedAt}",
+        )
         return PhotoResolutionResult(
             validUris = valid,
             revokedCount = revokedUris.size + revokedTreeUris.size,

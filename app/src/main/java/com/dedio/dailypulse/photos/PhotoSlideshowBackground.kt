@@ -6,6 +6,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -70,15 +72,21 @@ fun PhotoSlideshowBackground(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().background(Color.Black)) {
+        // Target-size sampling keeps old devices from decoding full-resolution originals.
+        val density = LocalDensity.current
+        val targetWidth = with(density) { maxWidth.toPx().toInt().coerceAtLeast(1) }
+        val targetHeight = with(density) { maxHeight.toPx().toInt().coerceAtLeast(1) }
+
         Crossfade(
             targetState = currentUri,
             animationSpec = tween(durationMillis = 900),
             label = "photoSlideshowCrossfade",
         ) { uriString ->
-            val request = remember(uriString) {
+            val request = remember(uriString, targetWidth, targetHeight) {
                 ImageRequest.Builder(context)
                     .data(uriString.toUri())
+                    .size(targetWidth, targetHeight)
                     .crossfade(false)
                     .build()
             }

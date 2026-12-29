@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Geocoder
+import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -19,11 +20,16 @@ import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.util.Calendar
+import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
@@ -214,6 +220,13 @@ class MainScreenViewModel(
     private val _photoRevokedNotice = MutableStateFlow(0)
     val photoRevokedNotice: StateFlow<Int> = _photoRevokedNotice.asStateFlow()
 
+    enum class PhotoValidationState { IDLE, CHECKING, TIMED_OUT, CANCELLED }
+    private val _photoValidationState = MutableStateFlow(PhotoValidationState.IDLE)
+    val photoValidationState: StateFlow<PhotoValidationState> = _photoValidationState.asStateFlow()
+
+    private val _lastValidPhotoUris = MutableStateFlow<List<String>>(emptyList())
+    private val _validationGeneration = MutableStateFlow(0)
+
     data class PhotoStatus(
         val selectedCount: Int = 0,
         val validCount: Int = 0,
@@ -246,9 +259,17 @@ class MainScreenViewModel(
         viewModelScope.launch {
             _blockedPhotoUris.value = emptySet()
             _validPhotoUris.value = emptyList()
+            _lastValidPhotoUris.value = emptyList()
             _photoRevokedNotice.value = 0
+            _photoValidationState.value = PhotoValidationState.IDLE
             appSettings.clearLocalPhotos()
         }
+    }
+
+    fun cancelPhotoValidation() {
+        _validationGeneration.value += 1
+        _photoValidationState.value = PhotoValidationState.CANCELLED
+        _validPhotoUris.value = _lastValidPhotoUris.value
     }
 
     /** Removes a revoked or undecodable URI without crashing, whether picked or tree-derived. */
@@ -376,12 +397,31 @@ class MainScreenViewModel(
             }
         }
 
-        // 3. Resolve valid local photos off the main thread, pruning revoked/cancelled URIs safely
+        // 3. Resolve valid local photos off the main thread with a bounded timeout and cancellation.
         viewModelScope.launch {
             combine(photoUris, photoTreeUri) { uris, tree -> uris to tree }.collectLatest { (uris, tree) ->
-                val res = withContext(Dispatchers.IO) {
-                    PhotoSlideshowLogic.resolveValidLocalPhotos(context, uris, tree)
+                val generation = _validationGeneration.value
+                _photoValidationState.value = PhotoValidationState.CHECKING
+                val res = try {
+                    withTimeout(PhotoSlideshowLogic.VALIDATION_TIMEOUT_MS) {
+                        withContext(Dispatchers.IO) {
+                            val validationContext = currentCoroutineContext()
+                            PhotoSlideshowLogic.resolveValidLocalPhotos(
+                                context = context,
+                                selectedUris = uris,
+                                treeUri = tree,
+                                shouldContinue = { validationContext.isActive && _validationGeneration.value == generation },
+                            )
+                        }
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    Log.w(PhotoSlideshowLogic.TAG, "photo validation timed out after ${PhotoSlideshowLogic.VALIDATION_TIMEOUT_MS}ms")
+                    _photoValidationState.value = PhotoValidationState.TIMED_OUT
+                    _validPhotoUris.value = _lastValidPhotoUris.value
+                    return@collectLatest
                 }
+                if (_validationGeneration.value != generation) return@collectLatest
+                _photoValidationState.value = PhotoValidationState.IDLE
                 val cleanValid = res.validUris.filter { it !in _blockedPhotoUris.value }
                 val sanitizedSelected = PhotoSlideshowLogic.sanitizeLocalUris(uris)
                 val prunedSelected = PhotoSlideshowLogic.removeUnavailableUris(uris, res.revokedUris)
@@ -392,6 +432,7 @@ class MainScreenViewModel(
                     revokedCount = res.revokedCount,
                 )
                 _validPhotoUris.value = cleanValid
+                _lastValidPhotoUris.value = cleanValid
                 if (prunedSelected.size != sanitizedSelected.size || treeRevoked) {
                     if (prunedSelected.size != sanitizedSelected.size) {
                         appSettings.setPhotoUris(prunedSelected)

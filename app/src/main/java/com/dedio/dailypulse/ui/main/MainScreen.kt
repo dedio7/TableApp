@@ -271,6 +271,7 @@ fun MainScreen(
     val chargeDockScene by viewModel.chargeDockScene.collectAsStateWithLifecycle()
     val photoConfig by viewModel.photoSlideshowConfig.collectAsStateWithLifecycle()
     val photoStatus by viewModel.photoStatus.collectAsStateWithLifecycle()
+    val photoValidationState by viewModel.photoValidationState.collectAsStateWithLifecycle()
     val photoRevokedNotice by viewModel.photoRevokedNotice.collectAsStateWithLifecycle()
 
     // --- UX Idle & Idle-Dim Logic ---
@@ -858,6 +859,8 @@ fun MainScreen(
                 onDismiss = { settingsOpen = false },
                 onNewsRefresh = { newsRefreshTrigger++ },
                 photoStatus = photoStatus,
+                photoValidationState = photoValidationState,
+                onCancelPhotoValidation = { viewModel.cancelPhotoValidation() },
                 onClearLocalPhotos = { viewModel.clearLocalPhotos() },
             )
 

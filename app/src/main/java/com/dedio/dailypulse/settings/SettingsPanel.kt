@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,10 +56,13 @@ import com.dedio.dailypulse.ui.main.SceneConfirmationDialog
 import com.dedio.dailypulse.ui.main.sceneLabel
 import com.dedio.dailypulse.weather.WeatherLocation
 import com.dedio.dailypulse.weather.WeatherRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private val AccentBlue = Color(0xFF4FC3F7)
 private val PanelBg = Color(0xFF101626)
@@ -83,6 +87,8 @@ fun SettingsPanel(
     onDismiss: () -> Unit,
     onNewsRefresh: () -> Unit = {},
     photoStatus: MainScreenViewModel.PhotoStatus = MainScreenViewModel.PhotoStatus(),
+    photoValidationState: MainScreenViewModel.PhotoValidationState = MainScreenViewModel.PhotoValidationState.IDLE,
+    onCancelPhotoValidation: () -> Unit = {},
     onClearLocalPhotos: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -124,8 +130,6 @@ fun SettingsPanel(
     val cryptoRefreshMinutes by appSettings.cryptoRefreshMinutes.collectAsStateWithLifecycle(initialValue = 15)
     val cryptoShow24h by appSettings.cryptoShow24hChange.collectAsStateWithLifecycle(initialValue = true)
 
-    val photoUris by appSettings.photoUris.collectAsStateWithLifecycle(initialValue = emptyList())
-    val photoTreeUri by appSettings.photoTreeUri.collectAsStateWithLifecycle(initialValue = null)
     val photoSlideshowEnabled by appSettings.photoSlideshowEnabled.collectAsStateWithLifecycle(initialValue = false)
     val photoIntervalSeconds by appSettings.photoIntervalSeconds.collectAsStateWithLifecycle(initialValue = 30)
     val photoKenBurnsEnabled by appSettings.photoKenBurnsEnabled.collectAsStateWithLifecycle(initialValue = true)
@@ -133,33 +137,52 @@ fun SettingsPanel(
     val tickerSpeedRaw by appSettings.newsTickerSpeed.collectAsStateWithLifecycle(initialValue = TickerSpeed.NORMAL.id)
     val tickerSpeed = TickerSpeed.fromId(tickerSpeedRaw)
 
+    var photoPickerLimitHit by remember { mutableStateOf(false) }
+    LaunchedEffect(photoPickerLimitHit) {
+        if (photoPickerLimitHit) {
+            delay(4.seconds)
+            photoPickerLimitHit = false
+        }
+    }
+
+    // maxItems bounds Android Photo Picker's "preparing selected media..." step on old/cloud-heavy devices.
     val multiplePhotoLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia()
+        contract = ActivityResultContracts.PickMultipleVisualMedia(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS)
     ) { uris ->
-        if (uris.isNotEmpty()) {
-            val stringUris = uris.map { uri ->
-                PhotoSlideshowLogic.takePersistableReadPermission(context, uri)
-                uri.toString()
-            }
-            scope.launch {
-                val combined = PhotoSlideshowLogic.sanitizeLocalUris(photoUris + stringUris)
-                appSettings.setPhotoUris(combined)
-                appSettings.setPhotoSlideshowEnabled(true)
-                appSettings.markCustomized()
-            }
+        if (uris.isNullOrEmpty()) {
+            Log.d(PhotoSlideshowLogic.TAG, "picker=PickMultipleVisualMedia maxItems=${PhotoSlideshowLogic.MAX_SELECTED_PHOTOS} received=0")
+            return@rememberLauncherForActivityResult
+        }
+        val limited = uris.take(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS)
+        photoPickerLimitHit = uris.size > PhotoSlideshowLogic.MAX_SELECTED_PHOTOS
+        Log.d(
+            PhotoSlideshowLogic.TAG,
+            "picker=PickMultipleVisualMedia maxItems=${PhotoSlideshowLogic.MAX_SELECTED_PHOTOS} received=${uris.size} kept=${limited.size}",
+        )
+        // Persistable permissions and DataStore writes run off the main thread; validation follows in ViewModel.
+        scope.launch(Dispatchers.IO) {
+            limited.forEach { PhotoSlideshowLogic.takePersistableReadPermission(context, it) }
+            val existing = appSettings.photoUris.first()
+            val combined = PhotoSlideshowLogic.limitSelectedUris(existing + limited.map { it.toString() })
+            appSettings.setPhotoUris(combined)
+            appSettings.setPhotoSlideshowEnabled(true)
+            appSettings.markCustomized()
         }
     }
 
     val treePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
-        if (uri != null) {
+        if (uri == null) {
+            Log.d(PhotoSlideshowLogic.TAG, "picker=OpenDocumentTree received=0")
+            return@rememberLauncherForActivityResult
+        }
+        Log.d(PhotoSlideshowLogic.TAG, "picker=OpenDocumentTree received=1")
+        scope.launch(Dispatchers.IO) {
             PhotoSlideshowLogic.takePersistableReadPermission(context, uri)
-            scope.launch {
-                appSettings.setPhotoTreeUri(uri.toString())
-                appSettings.setPhotoSlideshowEnabled(true)
-                appSettings.markCustomized()
-            }
+            appSettings.setPhotoTreeUri(uri.toString())
+            appSettings.setPhotoSlideshowEnabled(true)
+            appSettings.markCustomized()
         }
     }
     val sunriseModeEnabled by appSettings.sunriseModeEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -522,10 +545,40 @@ fun SettingsPanel(
                             modifier = Modifier.padding(top = 4.dp),
                         )
                     }
-                    if (photoSlideshowEnabled && photoStatus.validCount == 0) {
+                    if (photoSlideshowEnabled && photoStatus.validCount == 0 &&
+                        photoValidationState == MainScreenViewModel.PhotoValidationState.IDLE) {
                         Text(
                             text = strings.photoNoValidFallback,
                             color = TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoValidationState == MainScreenViewModel.PhotoValidationState.CHECKING) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(text = strings.photoValidationInProgress, color = AccentBlue, fontSize = 11.sp)
+                            TextButton(onClick = onCancelPhotoValidation, modifier = Modifier.heightIn(min = 28.dp)) {
+                                Text(text = strings.photoValidationCancel, color = AccentBlue, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (photoValidationState == MainScreenViewModel.PhotoValidationState.TIMED_OUT ||
+                        photoValidationState == MainScreenViewModel.PhotoValidationState.CANCELLED) {
+                        Text(
+                            text = strings.photoValidationTimeout,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoPickerLimitHit) {
+                        Text(
+                            text = strings.photoPickerMaxNotice,
+                            color = Color(0xFFFFB74D),
                             fontSize = 11.sp,
                             modifier = Modifier.padding(top = 4.dp),
                         )
@@ -557,6 +610,12 @@ fun SettingsPanel(
                         }
                     }
 
+                    Text(
+                        text = strings.photoPickerMaxNotice,
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(

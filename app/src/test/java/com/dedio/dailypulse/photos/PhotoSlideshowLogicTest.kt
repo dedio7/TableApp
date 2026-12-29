@@ -92,6 +92,29 @@ class PhotoSlideshowLogicTest {
     }
 
     @Test
+    fun testLimitSelectedUris_enforcesPhotoPickerCap() {
+        val many = (1..80).map { "content://media/$it" } + "https://remote.invalid/img.jpg"
+        val limited = PhotoSlideshowLogic.limitSelectedUris(many)
+        assertEquals(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS, limited.size)
+        assertEquals("content://media/1", limited.first())
+        assertEquals("content://media/50", limited.last())
+        assertTrue(limited.none { it.startsWith("https://") })
+
+        assertEquals(3, PhotoSlideshowLogic.limitSelectedUris(many, maxCount = 3).size)
+    }
+
+    @Test
+    fun testMergePhotoUris_preservesPickedFirstAndFillsBudgetWithTree() {
+        val picked = listOf("content://media/1", "content://media/2")
+        val tree = (1..60).map { "content://tree/$it" }
+        val merged = PhotoSlideshowLogic.mergePhotoUris(picked, tree)
+        assertEquals(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS, merged.size)
+        assertEquals(picked, merged.take(2))
+        assertEquals("content://tree/1", merged[2])
+        assertEquals("content://tree/48", merged.last())
+    }
+
+    @Test
     fun testResolveEffectiveConfig_requiresEnabledAndAvailableUris() {
         val inactiveNoPhotos = PhotoSlideshowLogic.resolveEffectiveConfig(
             enabled = true,
