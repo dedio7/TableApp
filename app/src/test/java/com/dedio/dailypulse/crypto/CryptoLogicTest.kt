@@ -46,4 +46,17 @@ class CryptoLogicTest {
         assertEquals("-1.20%", CryptoLogic.formatChange24h(-1.2))
         assertEquals("—", CryptoLogic.formatChange24h(null))
     }
+
+    @Test
+    fun testCoinSelectionLimitsAndNormalization() {
+        val customSet = setOf("BTC", "ETH", "SOL", "XRP", "ADA", "DOGE")
+        val normalized = CryptoLogic.normalizeSelectedCoins(customSet)
+        assertEquals(6, normalized.size)
+
+        val queryKeyEur = CryptoLogic.buildQueryKey(normalized.take(3), CryptoCurrency.EUR)
+        val queryKeyUsd = CryptoLogic.buildQueryKey(normalized.take(3), CryptoCurrency.USD)
+        assertNotEquals(queryKeyEur, queryKeyUsd)
+        assertTrue(queryKeyEur.endsWith("|eur"))
+        assertTrue(queryKeyUsd.endsWith("|usd"))
+    }
 }

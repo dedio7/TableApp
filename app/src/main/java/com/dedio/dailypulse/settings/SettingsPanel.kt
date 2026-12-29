@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.clock.ClockType
 import com.dedio.dailypulse.ui.i18n.LocalStrings
 import com.dedio.dailypulse.ui.main.SceneConfirmationDialog
@@ -112,6 +113,8 @@ fun SettingsPanel(
     val radioEnabled by appSettings.radioEnabled.collectAsStateWithLifecycle(initialValue = false)
     val lyricsEnabled by appSettings.lyricsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val cryptoEnabled by appSettings.cryptoEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val cryptoCoins by appSettings.cryptoCoins.collectAsStateWithLifecycle(initialValue = CryptoLogic.DEFAULT_COINS)
+    val cryptoCurrency by appSettings.cryptoCurrency.collectAsStateWithLifecycle(initialValue = "EUR")
     val sunriseModeEnabled by appSettings.sunriseModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     
     val onThisDayEnabled by appSettings.onThisDayEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -483,6 +486,76 @@ fun SettingsPanel(
                         ),
                         appLanguage = appLanguage
                     )
+
+                    if (cryptoEnabled) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SettingLabel(label = if(appLanguage == "IT") "IMPOSTAZIONI CRYPTO" else "CRYPTO SETTINGS", horizontalPadding = 0.dp)
+                        
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = if(appLanguage == "IT") "Valuta" else "Currency", color = TextSecondary, fontSize = 11.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("EUR" to "EUR (€)", "USD" to "USD ($)").forEach { (code, label) ->
+                                val isSelected = cryptoCurrency.equals(code, true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable { scope.launch { appSettings.setCryptoCurrency(code) } }
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = if(appLanguage == "IT") "Coin visibili (Seleziona 1-6)" else "Visible Coins (Select 1-6)", color = TextSecondary, fontSize = 11.sp)
+                        
+                        val allCoins = CryptoLogic.SUPPORTED_COINS
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            allCoins.chunked(3).forEach { rowCoins ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowCoins.forEach { coin ->
+                                        val isSelected = cryptoCoins.contains(coin.symbol)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSelected) AccentBlue.copy(alpha = 0.25f) else SurfaceBg)
+                                                .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val mutable = cryptoCoins.toMutableSet()
+                                                    if (isSelected) {
+                                                        if (mutable.size > 1) {
+                                                            mutable.remove(coin.symbol)
+                                                            scope.launch { appSettings.setCryptoCoins(mutable) }
+                                                        }
+                                                    } else {
+                                                        if (mutable.size < 6) {
+                                                            mutable.add(coin.symbol)
+                                                            scope.launch { appSettings.setCryptoCoins(mutable) }
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = coin.symbol,
+                                                color = if (isSelected) AccentBlue else TextSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
