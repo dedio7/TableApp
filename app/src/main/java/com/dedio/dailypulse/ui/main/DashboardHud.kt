@@ -91,12 +91,14 @@ fun QuickControlsBar(
     powerSaver: Boolean,
     keepAwakeMode: KeepAwakeMode,
     isKeepAwakeActive: Boolean,
+    layoutEditMode: Boolean,
     strings: Strings,
     onSceneSelected: (DashboardScene) -> Unit,
     onAdjustBrightness: (Float) -> Unit,
     onToggleRedNight: () -> Unit,
     onTogglePowerSaver: () -> Unit,
     onCycleKeepAwake: () -> Unit,
+    onToggleLayoutEdit: () -> Unit,
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -227,6 +229,16 @@ fun QuickControlsBar(
             onClick = {
                 onUserInteraction()
                 onCycleKeepAwake()
+            },
+        )
+
+        HudPill(
+            label = if (layoutEditMode) strings.finishDashboardEditLabel else strings.reorderWidgetsLabel,
+            active = layoutEditMode,
+            accentColor = Color(0xFFB388FF),
+            onClick = {
+                onUserInteraction()
+                onToggleLayoutEdit()
             },
         )
     }

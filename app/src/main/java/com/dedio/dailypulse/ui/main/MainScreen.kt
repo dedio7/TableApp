@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -14,9 +15,12 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dedio.dailypulse.background.AmbientBackground
@@ -62,6 +68,7 @@ import com.dedio.dailypulse.stats.StatsWidget
 import com.dedio.dailypulse.sunrise.SunriseManager
 import com.dedio.dailypulse.timer.TimerWidget
 import com.dedio.dailypulse.ui.i18n.LocalStrings
+import com.dedio.dailypulse.ui.i18n.Strings
 import com.dedio.dailypulse.ui.i18n.ProvideLocalization
 import com.dedio.dailypulse.weather.WeatherWidget
 import kotlinx.coroutines.delay
@@ -145,8 +152,14 @@ private fun RenderWidget(
     redNightMode: Boolean,
     density: DisplayDensity,
     lastInteraction: () -> Unit,
+    strings: Strings,
+    isReorderMode: Boolean,
+    orderIndex: Int,
+    orderCount: Int,
+    onMoveWidget: (String, Int) -> Unit,
 ) {
-    when (widgetId) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        when (widgetId) {
         "WORLD_CLOCK" -> WorldClockWidget(timeZones = worldClockCities, textColor = clockColor)
         "STATS" -> StatsWidget(textColor = clockColor)
         "WEATHER" -> WeatherWidget(
@@ -186,6 +199,47 @@ private fun RenderWidget(
             redNightMode = redNightMode,
             density = density,
         )
+        }
+        if (isReorderMode) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.Black.copy(alpha = 0.30f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .zIndex(1f)
+                    .clip(RoundedCornerShape(bottomStart = 12.dp))
+                    .background(Color(0xEE101626))
+                    .border(1.dp, Color(0xFFB388FF), RoundedCornerShape(bottomStart = 12.dp))
+                    .padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = strings.dashboardPositionLabel.format(orderIndex + 1, orderCount),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                IconButton(
+                    onClick = { onMoveWidget(widgetId, -1) },
+                    enabled = orderIndex > 0,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveUpLabel },
+                ) { Text("↑", color = Color.White, fontSize = 20.sp) }
+                IconButton(
+                    onClick = { onMoveWidget(widgetId, 1) },
+                    enabled = orderIndex < orderCount - 1,
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveDownLabel },
+                ) { Text("↓", color = Color.White, fontSize = 20.sp) }
+            }
+        }
     }
 }
 
@@ -216,6 +270,7 @@ fun MainScreen(
 
     // ── Settings ──────────────────────────────────────────────────────────
     val atmosphere by viewModel.atmosphere.collectAsStateWithLifecycle()
+    val auroraMotion by viewModel.auroraMotion.collectAsStateWithLifecycle()
     val clockTypeName by viewModel.clockTypeName.collectAsStateWithLifecycle()
     val clockColorLong by viewModel.clockColorLong.collectAsStateWithLifecycle()
     val showSeconds by viewModel.showSeconds.collectAsStateWithLifecycle()
@@ -369,22 +424,38 @@ fun MainScreen(
         enabled = batteryInfo.isCharging && !effectiveReducedAnimations,
     )
 
-    val anyWidgetEnabled = weatherEnabled || calendarEnabled || mediaEnabled || timerEnabled ||
-        worldClockEnabled || statsEnabled || inspirationEnabled || discoveryEnabled ||
-        onThisDayEnabled || visualNewsEnabled || countdownEnabled || radioEnabled || lyricsEnabled || cryptoEnabled
+    val enabledWidgetIds = buildSet {
+        if (worldClockEnabled) add("WORLD_CLOCK")
+        if (statsEnabled) add("STATS")
+        if (weatherEnabled) add("WEATHER")
+        if (calendarEnabled) add("CALENDAR")
+        if (mediaEnabled) add("MEDIA")
+        if (timerEnabled) add("TIMER")
+        if (inspirationEnabled) add("INSPIRATION")
+        if (discoveryEnabled) add("DISCOVERY")
+        if (onThisDayEnabled) add("ON_THIS_DAY")
+        if (visualNewsEnabled) add("VISUAL_NEWS")
+        if (countdownEnabled) add("COUNTDOWN")
+        if (radioEnabled) add("RADIO")
+        if (lyricsEnabled) add("LYRICS")
+        if (cryptoEnabled) add("CRYPTO")
+    }
+    val anyWidgetEnabled = enabledWidgetIds.isNotEmpty()
 
     val sunriseManager = remember { SunriseManager(context) }
     val sunriseProgress = if (sunriseModeEnabled && !effectiveRedNightMode) {
         sunriseManager.rememberSunriseProgress()
     } else 0f
 
-    val config = remember(atmosphere, mediaInfo.isPlaying, sunriseProgress, effectiveReducedAnimations, effectiveRedNightMode, photoConfig.isActive) {
+    val config = remember(atmosphere, auroraMotion, mediaInfo.isPlaying, sunriseProgress, effectiveReducedAnimations, effectiveRedNightMode, photoConfig.isActive, applyNightShift) {
         BackgroundConfig(
             atmosphere = atmosphere,
             isMusicPlaying = mediaInfo.isPlaying && !effectiveRedNightMode,
             reducedAnimations = effectiveReducedAnimations,
             redNightMode = effectiveRedNightMode,
             photoBackgroundActive = photoConfig.isActive,
+            auroraMotion = auroraMotion,
+            dimMode = applyNightShift,
         )
     }
 
@@ -395,6 +466,7 @@ fun MainScreen(
     val effectiveNeon = neonModeEnabled && !effectiveRedNightMode
 
     var settingsOpen by remember { mutableStateOf(false) }
+    var isDashboardEditing by remember { mutableStateOf(false) }
     var newsRefreshTrigger by remember { mutableIntStateOf(0) }
 
     val gearRotation by animateFloatAsState(
@@ -486,6 +558,7 @@ fun MainScreen(
                         powerSaver = powerSaverEnabled,
                         keepAwakeMode = keepAwakeMode,
                         isKeepAwakeActive = isKeepAwakeActive,
+                        layoutEditMode = isDashboardEditing,
                         strings = strings,
                         onSceneSelected = { target ->
                             if (target == DashboardScene.CUSTOM) {
@@ -500,6 +573,7 @@ fun MainScreen(
                         },
                         onToggleRedNight = { viewModel.setRedNightMode(!effectiveRedNightMode) },
                         onTogglePowerSaver = { viewModel.setPowerSaver(!powerSaverEnabled) },
+                        onToggleLayoutEdit = { isDashboardEditing = !isDashboardEditing },
                         onCycleKeepAwake = {
                             val next = when (keepAwakeMode) {
                                 KeepAwakeMode.OFF -> KeepAwakeMode.WHILE_CHARGING
@@ -681,6 +755,13 @@ fun MainScreen(
                                             redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                            strings = strings,
+                                            isReorderMode = isDashboardEditing,
+                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderCount = enabledWidgetIds.size,
+                                            onMoveWidget = { id, direction ->
+                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                            },
                                         )
                                     }
                                 }
@@ -793,6 +874,13 @@ fun MainScreen(
                                             redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                            strings = strings,
+                                            isReorderMode = isDashboardEditing,
+                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderCount = enabledWidgetIds.size,
+                                            onMoveWidget = { id, direction ->
+                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                            },
                                         )
                                     }
                                 }
@@ -818,6 +906,13 @@ fun MainScreen(
                                             redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                            strings = strings,
+                                            isReorderMode = isDashboardEditing,
+                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderCount = enabledWidgetIds.size,
+                                            onMoveWidget = { id, direction ->
+                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                            },
                                         )
                                     }
                                 }
@@ -862,6 +957,10 @@ fun MainScreen(
                 photoValidationState = photoValidationState,
                 onCancelPhotoValidation = { viewModel.cancelPhotoValidation() },
                 onClearLocalPhotos = { viewModel.clearLocalPhotos() },
+                onEditDashboard = {
+                    settingsOpen = false
+                    isDashboardEditing = true
+                },
             )
 
             SceneConfirmationDialog(
