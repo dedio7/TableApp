@@ -111,6 +111,7 @@ fun SettingsPanel(
     val statsEnabled by appSettings.statsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val radioEnabled by appSettings.radioEnabled.collectAsStateWithLifecycle(initialValue = false)
     val lyricsEnabled by appSettings.lyricsEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val cryptoEnabled by appSettings.cryptoEnabled.collectAsStateWithLifecycle(initialValue = false)
     val sunriseModeEnabled by appSettings.sunriseModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     
     val onThisDayEnabled by appSettings.onThisDayEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -460,6 +461,7 @@ fun SettingsPanel(
                                     "COUNTDOWN" -> appSettings.setCountdownEnabled(enabled)
                                     "RADIO" -> appSettings.setRadioEnabled(enabled)
                                     "LYRICS" -> appSettings.setLyricsEnabled(enabled)
+                                    "CRYPTO" -> appSettings.setCryptoEnabled(enabled)
                                 }
                             }
                         },
@@ -477,6 +479,7 @@ fun SettingsPanel(
                             "COUNTDOWN" to countdownEnabled,
                             "RADIO" to radioEnabled,
                             "LYRICS" to lyricsEnabled,
+                            "CRYPTO" to cryptoEnabled,
                         ),
                         appLanguage = appLanguage
                     )

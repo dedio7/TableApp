@@ -147,6 +147,7 @@ class MainScreenViewModel(
 
     val radioEnabled = appSettings.radioEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
     val lyricsEnabled = appSettings.lyricsEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
+    val cryptoEnabled = appSettings.cryptoEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
 
     val widgetOrder = appSettings.widgetOrder.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppSettings.DEFAULT_WIDGET_ORDER)
 

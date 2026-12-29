@@ -43,6 +43,7 @@ import com.dedio.dailypulse.clock.ClockType
 import com.dedio.dailypulse.clock.DateWidget
 import com.dedio.dailypulse.clock.WorldClockWidget
 import com.dedio.dailypulse.countdown.CountdownWidget
+import com.dedio.dailypulse.crypto.CryptoWidget
 import com.dedio.dailypulse.history.OnThisDayWidget
 import com.dedio.dailypulse.inspiration.DiscoveryWidget
 import com.dedio.dailypulse.inspiration.InspirationWidget
@@ -140,6 +141,7 @@ private fun RenderWidget(
     mediaInfo: com.dedio.dailypulse.media.MediaInfo,
     isSmallHeight: Boolean,
     powerSaver: Boolean,
+    redNightMode: Boolean,
     density: DisplayDensity,
     lastInteraction: () -> Unit,
 ) {
@@ -175,6 +177,14 @@ private fun RenderWidget(
         "COUNTDOWN" -> CountdownWidget(targetDate = countdownDate, label = countdownLabel, textColor = clockColor)
         "RADIO" -> RadioWidget(textColor = clockColor)
         "LYRICS" -> LyricsWidget(mediaInfo = mediaInfo, textColor = clockColor)
+        "CRYPTO" -> CryptoWidget(
+            modifier = Modifier.fillMaxWidth(),
+            textColor = clockColor,
+            language = appLanguage,
+            powerSaver = powerSaver,
+            redNightMode = redNightMode,
+            density = density,
+        )
     }
 }
 
@@ -238,6 +248,7 @@ fun MainScreen(
     val countdownLabel by viewModel.countdownLabel.collectAsStateWithLifecycle()
     val radioEnabled by viewModel.radioEnabled.collectAsStateWithLifecycle()
     val lyricsEnabled by viewModel.lyricsEnabled.collectAsStateWithLifecycle()
+    val cryptoEnabled by viewModel.cryptoEnabled.collectAsStateWithLifecycle()
     val burnInOffset by viewModel.burnInOffset.collectAsStateWithLifecycle()
     val applyNightShift by viewModel.applyNightShift.collectAsStateWithLifecycle()
     val nightBrightness by viewModel.nightBrightness.collectAsStateWithLifecycle()
@@ -347,7 +358,7 @@ fun MainScreen(
 
     val anyWidgetEnabled = weatherEnabled || calendarEnabled || mediaEnabled || timerEnabled ||
         worldClockEnabled || statsEnabled || inspirationEnabled || discoveryEnabled ||
-        onThisDayEnabled || visualNewsEnabled || countdownEnabled || radioEnabled || lyricsEnabled
+        onThisDayEnabled || visualNewsEnabled || countdownEnabled || radioEnabled || lyricsEnabled || cryptoEnabled
 
     val sunriseManager = remember { SunriseManager(context) }
     val sunriseProgress = if (sunriseModeEnabled && !effectiveRedNightMode) {
@@ -622,6 +633,7 @@ fun MainScreen(
                                         "COUNTDOWN" -> countdownEnabled
                                         "RADIO" -> radioEnabled
                                         "LYRICS" -> lyricsEnabled
+                                        "CRYPTO" -> cryptoEnabled
                                         else -> false
                                     }
                                     if (enabled) {
@@ -638,6 +650,7 @@ fun MainScreen(
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,
                                             powerSaver = powerSaverEnabled,
+                                            redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                         )
@@ -714,6 +727,7 @@ fun MainScreen(
                                     "COUNTDOWN" -> countdownEnabled
                                     "RADIO" -> radioEnabled
                                     "LYRICS" -> lyricsEnabled
+                                    "CRYPTO" -> cryptoEnabled
                                     else -> false
                                 }
                             }
@@ -748,6 +762,7 @@ fun MainScreen(
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,
                                             powerSaver = powerSaverEnabled,
+                                            redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                         )
@@ -772,6 +787,7 @@ fun MainScreen(
                                             mediaInfo = mediaInfo,
                                             isSmallHeight = isSmallHeight,
                                             powerSaver = powerSaverEnabled,
+                                            redNightMode = effectiveRedNightMode,
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                         )
