@@ -25,10 +25,12 @@ fun ClockDisplay(
     binaryTheme: String = "DEFAULT",
     language: String = "IT",
     isFullScreen: Boolean = false,
+    reducedMotion: Boolean = false,
 ) {
     when (clockType) {
+        ClockType.PULSE     -> DigitalClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isPulse = true, reducedMotion = reducedMotion, isFullScreen = isFullScreen)
         ClockType.FLIP      -> FlipClock(modifier = modifier, textColor = textColor, isNeon = isNeon, isFullScreen = isFullScreen)
-        ClockType.DIGITAL   -> DigitalClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isNeon = isNeon, isFullScreen = isFullScreen)
+        ClockType.DIGITAL   -> DigitalClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isNeon = isNeon, reducedMotion = reducedMotion, isFullScreen = isFullScreen)
         ClockType.ANALOG    -> AnalogClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isNeon = isNeon, isFullScreen = isFullScreen)
         ClockType.NIXIE     -> NixieClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isNeon = isNeon, isFullScreen = isFullScreen)
         ClockType.PIXEL     -> PixelClock(modifier = modifier, textColor = textColor, showSeconds = showSeconds, isNeon = isNeon, isFullScreen = isFullScreen)
@@ -41,7 +43,7 @@ fun ClockDisplay(
                     glowAlpha = if (isNeon) 0.35f else 0.12f,
                 )
             } else {
-                BinaryClockTheme(litColor = textColor)
+                BinaryClockTheme(litColor = textColor, accentColor = textColor)
             }
             EnhancedBinaryClock(
                 modifier = modifier,

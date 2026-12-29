@@ -47,6 +47,7 @@ import com.dedio.dailypulse.battery.rememberBatteryState
 import com.dedio.dailypulse.calendar.CalendarWidget
 import com.dedio.dailypulse.clock.ClockDisplay
 import com.dedio.dailypulse.clock.ClockType
+import com.dedio.dailypulse.clock.NightClockPalette
 import com.dedio.dailypulse.clock.DateWidget
 import com.dedio.dailypulse.clock.WorldClockWidget
 import com.dedio.dailypulse.countdown.CountdownWidget
@@ -75,8 +76,6 @@ import com.dedio.dailypulse.weather.WeatherWidget
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-
-private val RED_NIGHT_TEXT_COLOR = Color(0xFFE53935)
 
 @Composable
 private fun DiscoveryPager(
@@ -321,6 +320,7 @@ fun MainScreen(
     val auroraMotion by viewModel.auroraMotion.collectAsStateWithLifecycle()
     val clockTypeName by viewModel.clockTypeName.collectAsStateWithLifecycle()
     val clockColorLong by viewModel.clockColorLong.collectAsStateWithLifecycle()
+    val clockNightPaletteName by viewModel.clockNightPalette.collectAsStateWithLifecycle()
     val showSeconds by viewModel.showSeconds.collectAsStateWithLifecycle()
     val neonModeEnabled by viewModel.neonModeEnabled.collectAsStateWithLifecycle()
     val binaryModeName by viewModel.binaryModeName.collectAsStateWithLifecycle()
@@ -510,7 +510,11 @@ fun MainScreen(
     val clockType = remember(clockTypeName) {
         try { ClockType.valueOf(clockTypeName) } catch (_: Exception) { ClockType.FLIP }
     }
-    val clockColor = if (effectiveRedNightMode) RED_NIGHT_TEXT_COLOR else Color(clockColorLong.toInt())
+    val clockColor = NightClockPalette.effectiveColor(
+        userColor = Color(clockColorLong.toInt()),
+        redNightActive = effectiveRedNightMode,
+        palette = NightClockPalette.fromId(clockNightPaletteName),
+    )
     val effectiveNeon = neonModeEnabled && !effectiveRedNightMode
 
     var settingsOpen by remember { mutableStateOf(false) }
@@ -678,7 +682,7 @@ fun MainScreen(
                                     drawCircle(Color.White.copy(alpha = 0.05f), radius = r, style = Stroke(width = sw))
                                     val sweep = (batteryInfo.level / 100f) * 360f
                                     val ringColor = when {
-                                        effectiveRedNightMode -> RED_NIGHT_TEXT_COLOR.copy(alpha = 0.8f)
+                                        effectiveRedNightMode -> clockColor.copy(alpha = 0.8f)
                                         batteryInfo.level < 20 && !batteryInfo.isCharging -> Color(0xFFFF5252)
                                         else -> Color(0xFF00E5FF).copy(alpha = 0.8f)
                                     }
@@ -693,7 +697,7 @@ fun MainScreen(
                             }
                             Text(
                                 text = "⚙",
-                                color = if (effectiveRedNightMode) RED_NIGHT_TEXT_COLOR.copy(alpha = 0.9f * controlsAlpha) else Color.White.copy(alpha = 0.9f * controlsAlpha),
+                                color = if (effectiveRedNightMode) clockColor.copy(alpha = 0.9f * controlsAlpha) else Color.White.copy(alpha = 0.9f * controlsAlpha),
                                 fontSize = if (isSmallHeight || isPortrait) 16.sp else 18.sp,
                                 modifier = Modifier.rotate(gearRotation)
                             )
@@ -713,7 +717,7 @@ fun MainScreen(
                                 drawCircle(Color.White.copy(alpha = 0.05f), radius = r, style = Stroke(width = sw))
                                 val sweep = (batteryInfo.level / 100f) * 360f
                                 val ringColor = when {
-                                    effectiveRedNightMode -> RED_NIGHT_TEXT_COLOR.copy(alpha = 0.8f)
+                                    effectiveRedNightMode -> clockColor.copy(alpha = 0.8f)
                                     batteryInfo.level < 20 && !batteryInfo.isCharging -> Color(0xFFFF5252)
                                     else -> Color(0xFF00E5FF).copy(alpha = 0.8f)
                                 }
@@ -764,6 +768,7 @@ fun MainScreen(
                                     showSeconds = showSeconds,
                                     isNeon = effectiveNeon,
                                     binaryMode = binaryModeName,
+                                    reducedMotion = effectiveReducedAnimations,
                                     language = appLanguage,
                                     isFullScreen = !anyWidgetEnabled,
                                 )
@@ -873,6 +878,7 @@ fun MainScreen(
                                         showSeconds = showSeconds,
                                         isNeon = effectiveNeon,
                                         binaryMode = binaryModeName,
+                                        reducedMotion = effectiveReducedAnimations,
                                         language = appLanguage,
                                         isFullScreen = !anyWidgetEnabled,
                                     )

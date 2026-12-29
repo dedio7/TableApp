@@ -220,6 +220,8 @@ data class Strings(
     val radioFavoriteLabel: String,
     val radioUnfavoriteLabel: String,
     val radioAccessDeniedMessage: String,
+    val nightPaletteLabel: String,
+    val clockPreviewLabel: String,
 )
 
 val ItalianStrings = Strings(
@@ -436,6 +438,8 @@ val ItalianStrings = Strings(
     radioFavoriteLabel = "Aggiungi ai preferiti",
     radioUnfavoriteLabel = "Rimuovi dai preferiti",
     radioAccessDeniedMessage = "Accesso negato o stream limitato per area geografica.",
+    nightPaletteLabel = "Palette orologio notte",
+    clockPreviewLabel = "Anteprima orologio",
 )
 
 val EnglishStrings = Strings(
@@ -652,6 +656,8 @@ val EnglishStrings = Strings(
     radioFavoriteLabel = "Add to favorites",
     radioUnfavoriteLabel = "Remove from favorites",
     radioAccessDeniedMessage = "Access denied or stream restricted by region.",
+    nightPaletteLabel = "Night clock palette",
+    clockPreviewLabel = "Clock preview",
 )
 
 val LocalStrings = staticCompositionLocalOf { ItalianStrings }

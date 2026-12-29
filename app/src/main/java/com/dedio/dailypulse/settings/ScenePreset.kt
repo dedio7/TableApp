@@ -77,6 +77,7 @@ data class ScenePresetSpec(
 data class CustomDashboardSnapshot(
     val clockType: String = "FLIP",
     val clockColor: Long = 0xFFE8E8E8L,
+    val nightPalette: String = "RED",
     val showSeconds: Boolean = true,
     val atmosphereName: String = Atmosphere.DEEP_SPACE.name,
     val auroraMotion: String = AuroraMotion.NORMAL.id,

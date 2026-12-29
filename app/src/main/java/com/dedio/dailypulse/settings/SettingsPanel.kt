@@ -49,6 +49,8 @@ import com.dedio.dailypulse.background.Atmosphere
 import com.dedio.dailypulse.background.AuroraMotion
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.clock.ClockType
+import com.dedio.dailypulse.clock.NightClockPalette
+import com.dedio.dailypulse.clock.ClockDisplay
 import com.dedio.dailypulse.news.TickerSpeed
 import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import com.dedio.dailypulse.ui.i18n.LocalStrings
@@ -101,6 +103,7 @@ fun SettingsPanel(
 
     val clockType by appSettings.clockType.collectAsStateWithLifecycle(initialValue = "FLIP")
     val clockColor by appSettings.clockColor.collectAsStateWithLifecycle(initialValue = 0xFFE8E8E8L)
+    val nightClockPalette by appSettings.clockNightPalette.collectAsStateWithLifecycle(initialValue = "RED")
     val showSeconds by appSettings.showSeconds.collectAsStateWithLifecycle(initialValue = true)
     val neonModeEnabled by appSettings.neonModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val currentCity by appSettings.weatherCity.collectAsStateWithLifecycle(initialValue = "Roma")
@@ -446,11 +449,34 @@ fun SettingsPanel(
                     onToggle = { expandedSettingsSection = if (expandedSettingsSection == "appearance") "" else "appearance" },
                 ) {
                     SettingLabel(label = strings.clockTypeLabel, horizontalPadding = 0.dp)
-                    ClockTypeSelector(selected = clockType, onSelect = { scope.launch { appSettings.setClockType(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    ClockTypeSelector(selected = clockType, language = appLanguage, onSelect = { scope.launch { appSettings.setClockType(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     SettingLabel(label = strings.clockColorLabel, horizontalPadding = 0.dp)
                     ColorPicker(colors = CLOCK_COLOR_PRESETS, selectedColor = Color(clockColor.toInt()), onColorSelected = { scope.launch { appSettings.setClockColor(it.toArgb().toLong() and 0xFFFFFFFFL); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SettingLabel(label = strings.nightPaletteLabel, horizontalPadding = 0.dp)
+                    NightPaletteSelector(
+                        selected = nightClockPalette,
+                        language = appLanguage,
+                        onSelect = { palette -> scope.launch { appSettings.setClockNightPalette(palette.id); appSettings.markCustomized() } },
+                    )
+                    SettingLabel(label = strings.clockPreviewLabel, horizontalPadding = 0.dp)
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF080B14)).border(1.dp, DividerColor, RoundedCornerShape(12.dp)),
+                    ) {
+                        ClockDisplay(
+                            clockType = ClockType.entries.firstOrNull { it.name == clockType } ?: ClockType.FLIP,
+                            modifier = Modifier.fillMaxSize(),
+                            textColor = NightClockPalette.fromId(nightClockPalette).color,
+                            showSeconds = false,
+                            binaryMode = binaryMode,
+                            language = appLanguage,
+                            reducedMotion = true,
+                        )
+                    }
                     
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingSwitch(label = strings.neonModeLabel, checked = neonModeEnabled, onCheckedChange = { scope.launch { appSettings.setNeonModeEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
@@ -1438,7 +1464,31 @@ private fun ColorPicker(colors: List<Pair<String, Color>>, selectedColor: Color,
 }
 
 @Composable
-private fun ClockTypeSelector(selected: String, onSelect: (String) -> Unit, horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp) {
+private fun NightPaletteSelector(selected: String, language: String, onSelect: (NightClockPalette) -> Unit) {
+    NightClockPalette.entries.chunked(2).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { palette ->
+                val chosen = palette.id == selected
+                Row(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (chosen) AccentBlue.copy(alpha = 0.14f) else SurfaceBg)
+                        .border(1.dp, if (chosen) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                        .clickable { onSelect(palette) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(palette.color))
+                    Text(palette.label(language), color = if (chosen) AccentBlue else TextPrimary, fontSize = 10.sp, maxLines = 2)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun ClockTypeSelector(selected: String, language: String, onSelect: (String) -> Unit, horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp) {
     val types = ClockType.entries
     val rows = types.chunked(3)
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1447,7 +1497,7 @@ private fun ClockTypeSelector(selected: String, onSelect: (String) -> Unit, hori
                 rowTypes.forEach { clockType ->
                     val isSelected = selected == clockType.name
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { onSelect(clockType.name) }.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        Text(text = clockType.displayName.uppercase(), color = if (isSelected) AccentBlue else TextPrimary, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                        Text(text = clockType.label(language).uppercase(), color = if (isSelected) AccentBlue else TextPrimary, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                     }
                 }
             }

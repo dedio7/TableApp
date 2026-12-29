@@ -10,6 +10,7 @@ import com.dedio.dailypulse.crypto.CryptoCurrency
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.news.TickerSpeed
 import com.dedio.dailypulse.photos.PhotoSlideshowLogic
+import com.dedio.dailypulse.clock.NightClockPalette
 import com.dedio.dailypulse.radio.RadioConfig
 import com.dedio.dailypulse.radio.RadioStation
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ class AppSettings(private val context: Context) {
     companion object {
         val CLOCK_TYPE = stringPreferencesKey("clock_type")
         val CLOCK_COLOR = longPreferencesKey("clock_color")
+        val CLOCK_NIGHT_PALETTE = stringPreferencesKey("clock_night_palette")
         val SHOW_SECONDS = booleanPreferencesKey("show_seconds")
         val BINARY_CLOCK_MODE = stringPreferencesKey("binary_clock_mode")
 
@@ -215,6 +217,13 @@ class AppSettings(private val context: Context) {
 
     val clockColor: Flow<Long> = context.dataStore.data.map { it[CLOCK_COLOR] ?: 0xFFE8E8E8L }
     suspend fun setClockColor(color: Long) { context.dataStore.edit { it[CLOCK_COLOR] = color } }
+
+    val clockNightPalette: Flow<String> = context.dataStore.data.map {
+        NightClockPalette.fromId(it[CLOCK_NIGHT_PALETTE]).id
+    }
+    suspend fun setClockNightPalette(id: String) {
+        context.dataStore.edit { it[CLOCK_NIGHT_PALETTE] = NightClockPalette.fromId(id).id }
+    }
 
     val showSeconds: Flow<Boolean> = context.dataStore.data.map { it[SHOW_SECONDS] ?: true }
     suspend fun setShowSeconds(show: Boolean) { context.dataStore.edit { it[SHOW_SECONDS] = show } }
@@ -492,6 +501,7 @@ class AppSettings(private val context: Context) {
             if (snapshot != null) {
                 prefs[CLOCK_TYPE] = snapshot.clockType
                 prefs[CLOCK_COLOR] = snapshot.clockColor
+                prefs[CLOCK_NIGHT_PALETTE] = NightClockPalette.fromId(snapshot.nightPalette).id
                 prefs[SHOW_SECONDS] = snapshot.showSeconds
                 prefs[ATMOSPHERE_NAME] = Atmosphere.fromId(snapshot.atmosphereName).name
                 prefs[AURORA_MOTION] = AuroraMotion.fromId(snapshot.auroraMotion).id
@@ -627,6 +637,7 @@ class AppSettings(private val context: Context) {
         return CustomDashboardSnapshot(
             clockType = prefs[CLOCK_TYPE] ?: "FLIP",
             clockColor = prefs[CLOCK_COLOR] ?: 0xFFE8E8E8L,
+            nightPalette = NightClockPalette.fromId(prefs[CLOCK_NIGHT_PALETTE]).id,
             showSeconds = prefs[SHOW_SECONDS] ?: true,
             atmosphereName = Atmosphere.fromId(prefs[ATMOSPHERE_NAME]).name,
             auroraMotion = AuroraMotion.fromId(prefs[AURORA_MOTION]).id,

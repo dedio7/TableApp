@@ -146,7 +146,7 @@ private fun WordClockGrid(
     
     val wordColor = if (isNeon) Color(0xFF00E5FF) else textColor
     val dimColor = wordColor.copy(alpha = 0.12f)
-    val accentColor = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
+    val accentColor = if (isNeon) Color(0xFFFF4081) else textColor.copy(alpha = 0.82f)
 
     Column(
         modifier = modifier.fillMaxSize().padding(if (isPortrait) 8.dp else 16.dp),
