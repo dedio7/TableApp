@@ -1,6 +1,7 @@
 package com.dedio.dailypulse.settings
 
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.background.AuroraMotion
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -78,6 +79,7 @@ data class CustomDashboardSnapshot(
     val clockColor: Long = 0xFFE8E8E8L,
     val showSeconds: Boolean = true,
     val atmosphereName: String = Atmosphere.DEEP_SPACE.name,
+    val auroraMotion: String = AuroraMotion.NORMAL.id,
     val newsEnabled: Boolean = true,
     val newsTickerSpeed: String = "NORMAL",
     val widgetOrder: List<String> = AppSettings.DEFAULT_WIDGET_ORDER,

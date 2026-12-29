@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.dedio.dailypulse.background.AuroraMotion
+import com.dedio.dailypulse.background.Atmosphere
 import com.dedio.dailypulse.crypto.CryptoCurrency
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.news.TickerSpeed
@@ -38,6 +40,7 @@ class AppSettings(private val context: Context) {
         val TIMER_ENABLED = booleanPreferencesKey("timer_enabled")
 
         val ATMOSPHERE_NAME = stringPreferencesKey("atmosphere_name")
+        val AURORA_MOTION = stringPreferencesKey("aurora_motion")
 
         val DATE_FORMAT = stringPreferencesKey("date_format")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
@@ -152,6 +155,40 @@ class AppSettings(private val context: Context) {
         }
 
         fun normalizeCryptoRefreshMinutes(minutes: Int): Int = minutes.coerceIn(5, 60)
+
+        fun moveWidgetInOrder(
+            order: List<String>,
+            widgetId: String,
+            direction: Int,
+            defaults: List<String> = DEFAULT_WIDGET_ORDER,
+        ): List<String> {
+            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
+            val from = merged.indexOf(widgetId)
+            if (from < 0) return merged
+            val to = (from + direction.coerceIn(-1, 1)).coerceIn(0, merged.lastIndex)
+            if (from == to) return merged
+            return merged.toMutableList().apply { add(to, removeAt(from)) }
+        }
+
+        fun moveEnabledWidgetInOrder(
+            order: List<String>,
+            widgetId: String,
+            direction: Int,
+            enabledIds: Set<String>,
+            defaults: List<String> = DEFAULT_WIDGET_ORDER,
+        ): List<String> {
+            val merged = mergeWidgetOrder(order.joinToString(","), defaults).toMutableList()
+            val from = merged.indexOf(widgetId)
+            if (from < 0 || widgetId !in enabledIds) return merged
+            val step = direction.coerceIn(-1, 1)
+            if (step == 0) return merged
+            val candidates = if (step < 0) (from - 1 downTo 0) else (from + 1..merged.lastIndex)
+            val target = candidates.firstOrNull { merged[it] in enabledIds } ?: return merged
+            val other = merged[target]
+            merged[target] = widgetId
+            merged[from] = other
+            return merged
+        }
     }
 
     val clockType: Flow<String> = context.dataStore.data.map { it[CLOCK_TYPE] ?: "FLIP" }
@@ -199,8 +236,13 @@ class AppSettings(private val context: Context) {
     val timerEnabled: Flow<Boolean> = context.dataStore.data.map { it[TIMER_ENABLED] ?: true }
     suspend fun setTimerEnabled(enabled: Boolean) { context.dataStore.edit { it[TIMER_ENABLED] = enabled } }
 
-    val atmosphereName: Flow<String> = context.dataStore.data.map { it[ATMOSPHERE_NAME] ?: "DEEP_SPACE" }
-    suspend fun setAtmosphereName(name: String) { context.dataStore.edit { it[ATMOSPHERE_NAME] = name } }
+    val atmosphereName: Flow<String> = context.dataStore.data.map { Atmosphere.fromId(it[ATMOSPHERE_NAME]).name }
+    suspend fun setAtmosphereName(name: String) { context.dataStore.edit { it[ATMOSPHERE_NAME] = Atmosphere.fromId(name).name } }
+
+    val auroraMotion: Flow<String> = context.dataStore.data.map { AuroraMotion.fromId(it[AURORA_MOTION]).id }
+    suspend fun setAuroraMotion(id: String) {
+        context.dataStore.edit { it[AURORA_MOTION] = AuroraMotion.fromId(id).id }
+    }
 
     val dateFormat: Flow<String> = context.dataStore.data.map { it[DATE_FORMAT] ?: "IT" }
     suspend fun setDateFormat(f: String) { context.dataStore.edit { it[DATE_FORMAT] = f } }
@@ -414,7 +456,8 @@ class AppSettings(private val context: Context) {
                 prefs[CLOCK_TYPE] = snapshot.clockType
                 prefs[CLOCK_COLOR] = snapshot.clockColor
                 prefs[SHOW_SECONDS] = snapshot.showSeconds
-                prefs[ATMOSPHERE_NAME] = snapshot.atmosphereName
+                prefs[ATMOSPHERE_NAME] = Atmosphere.fromId(snapshot.atmosphereName).name
+                prefs[AURORA_MOTION] = AuroraMotion.fromId(snapshot.auroraMotion).id
                 prefs[NEWS_ENABLED] = snapshot.newsEnabled
                 prefs[NEWS_TICKER_SPEED] = snapshot.newsTickerSpeed
                 prefs[WIDGET_ORDER] = mergeWidgetOrder(snapshot.widgetOrder.joinToString(",")).joinToString(",")
@@ -548,7 +591,8 @@ class AppSettings(private val context: Context) {
             clockType = prefs[CLOCK_TYPE] ?: "FLIP",
             clockColor = prefs[CLOCK_COLOR] ?: 0xFFE8E8E8L,
             showSeconds = prefs[SHOW_SECONDS] ?: true,
-            atmosphereName = prefs[ATMOSPHERE_NAME] ?: "DEEP_SPACE",
+            atmosphereName = Atmosphere.fromId(prefs[ATMOSPHERE_NAME]).name,
+            auroraMotion = AuroraMotion.fromId(prefs[AURORA_MOTION]).id,
             newsEnabled = prefs[NEWS_ENABLED] ?: true,
             newsTickerSpeed = prefs[NEWS_TICKER_SPEED] ?: TickerSpeed.NORMAL.id,
             widgetOrder = mergeWidgetOrder(prefs[WIDGET_ORDER]),

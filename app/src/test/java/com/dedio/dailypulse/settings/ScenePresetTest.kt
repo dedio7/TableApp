@@ -1,6 +1,7 @@
 package com.dedio.dailypulse.settings
 
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.background.AuroraMotion
 import com.dedio.dailypulse.news.TickerSpeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +57,7 @@ class ScenePresetTest {
             clockColor = 0xFFFF9100L,
             showSeconds = false,
             atmosphereName = "OCEAN_DEPTHS",
+            auroraMotion = AuroraMotion.CALM.id,
             newsEnabled = false,
             widgetOrder = listOf("CALENDAR", "WEATHER"),
             enabledWidgets = mapOf("CALENDAR" to true, "WEATHER" to false),
@@ -81,6 +83,9 @@ class ScenePresetTest {
         assertNull(ScenePresets.decodeSnapshot(null))
         assertNull(ScenePresets.decodeSnapshot(""))
         assertNull(ScenePresets.decodeSnapshot("{corrupt"))
+        val legacySnapshot = ScenePresets.decodeSnapshot("""{"clockType":"DIGITAL","atmosphereName":"GEMINI_ANIMATED"}""")
+        assertEquals("GEMINI_ANIMATED", legacySnapshot?.atmosphereName)
+        assertEquals(AuroraMotion.NORMAL.id, legacySnapshot?.auroraMotion)
     }
 
     @Test
@@ -96,6 +101,59 @@ class ScenePresetTest {
         assertEquals(35f, TickerSpeed.SLOW.pxPerSecond, 0.001f)
         assertEquals(55f, TickerSpeed.NORMAL.pxPerSecond, 0.001f)
         assertEquals(85f, TickerSpeed.FAST.pxPerSecond, 0.001f)
+    }
+
+    @Test
+    fun dashboardReorder_movesOneWidgetAndPreservesAllIds() {
+        val original = listOf("WEATHER", "CALENDAR", "CRYPTO")
+        val moved = AppSettings.moveWidgetInOrder(original, "CRYPTO", -1, defaults = original)
+
+        assertEquals(listOf("WEATHER", "CRYPTO", "CALENDAR"), moved)
+        assertEquals(original.toSet(), moved.toSet())
+        assertEquals(moved.size, moved.distinct().size)
+        assertEquals(original, AppSettings.moveWidgetInOrder(original, "WEATHER", -1, defaults = original))
+    }
+
+    @Test
+    fun dashboardReorder_skipsDisabledWidgetsAndPreservesThem() {
+        val original = listOf("WEATHER", "STATS", "CALENDAR", "RADIO")
+        val moved = AppSettings.moveEnabledWidgetInOrder(
+            order = original,
+            widgetId = "CALENDAR",
+            direction = -1,
+            enabledIds = setOf("WEATHER", "CALENDAR"),
+            defaults = original,
+        )
+
+        assertEquals(listOf("CALENDAR", "STATS", "WEATHER", "RADIO"), moved)
+        assertEquals(original.toSet(), moved.toSet())
+        assertEquals(moved.size, moved.distinct().size)
+    }
+
+    @Test
+    fun widgetOrderMerge_dropsUnknownAndAddsNewDefaultsOnce() {
+        val defaults = listOf("WEATHER", "CALENDAR", "CRYPTO", "RADIO")
+        val merged = AppSettings.mergeWidgetOrder("CRYPTO,UNKNOWN,WEATHER,CRYPTO", defaults)
+
+        assertEquals(listOf("CRYPTO", "WEATHER", "CALENDAR", "RADIO"), merged)
+        assertEquals(merged.size, merged.distinct().size)
+    }
+
+    @Test
+    fun atmosphereMigration_mapsOldAnimatedIdToOriginalAurora() {
+        assertEquals(Atmosphere.AURORA, Atmosphere.fromId("GEMINI_ANIMATED"))
+        assertEquals(Atmosphere.AURORA, Atmosphere.fromId("AURORA"))
+        assertEquals(Atmosphere.DEEP_SPACE, Atmosphere.fromId("UNKNOWN"))
+    }
+
+    @Test
+    fun auroraMotion_stopsForPowerRedNightHiddenAndPhotoModes() {
+        assertTrue(AuroraMotion.NORMAL.shouldAnimate(true, false, false, false))
+        assertFalse(AuroraMotion.NORMAL.shouldAnimate(false, false, false, false))
+        assertFalse(AuroraMotion.NORMAL.shouldAnimate(true, true, false, false))
+        assertFalse(AuroraMotion.NORMAL.shouldAnimate(true, false, true, false))
+        assertFalse(AuroraMotion.NORMAL.shouldAnimate(true, false, false, true))
+        assertFalse(AuroraMotion.OFF.shouldAnimate(true, false, false, false))
     }
 
     @Test

@@ -11,6 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.background.AuroraMotion
 import com.dedio.dailypulse.settings.AppSettings
 import com.dedio.dailypulse.settings.DashboardScene
 import com.dedio.dailypulse.settings.DisplayDensity
@@ -121,9 +122,10 @@ class MainScreenViewModel(
     // --- Settings StateFlows ---
     val atmosphereName = appSettings.atmosphereName.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "DEEP_SPACE")
 
-    val atmosphere = atmosphereName.map { name ->
-        try { Atmosphere.valueOf(name) } catch (_: Exception) { Atmosphere.DEEP_SPACE }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Atmosphere.DEEP_SPACE)
+    val atmosphere = atmosphereName.map(Atmosphere::fromId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Atmosphere.DEEP_SPACE)
+    val auroraMotion = appSettings.auroraMotion.map(AuroraMotion::fromId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AuroraMotion.NORMAL)
 
     val clockTypeName = appSettings.clockType.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "FLIP")
     val clockColorLong = appSettings.clockColor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0xFFEEEEEE)
@@ -500,6 +502,13 @@ class MainScreenViewModel(
 
     fun setClockType(type: String) {
         viewModelScope.launch { appSettings.setClockType(type) }
+    }
+
+    fun setWidgetOrder(order: List<String>) {
+        viewModelScope.launch {
+            appSettings.setWidgetOrder(AppSettings.mergeWidgetOrder(order.joinToString(",")))
+            appSettings.markCustomized()
+        }
     }
 
     fun applyScene(scene: DashboardScene) {

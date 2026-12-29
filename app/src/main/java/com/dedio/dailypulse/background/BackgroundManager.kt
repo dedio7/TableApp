@@ -6,6 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlin.math.PI
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,15 +35,38 @@ enum class Atmosphere(val displayName: String, val colors: List<Color>) {
     GOLDEN_HOUR("Golden Hour", listOf(Color(0xFF450A0A), Color(0xFF78350F), Color(0xFF92400E), Color(0xFFB45309))),
     NORDIC_AURORA("Nordic Aurora", listOf(Color(0xFF064E3B), Color(0xFF0F172A), Color(0xFF4C1D95), Color(0xFF10b981))),
     FROZEN_TUNDRA("Frozen Tundra", listOf(Color(0xFF0A1931), Color(0xFF185ADB), Color(0xFFEFEFEF), Color(0xFF93C5FD))),
-    GEMINI_ANIMATED("Gemini (Animated)", listOf(
-        Color(0xFF020617), // Deep Navy Base
-        Color(0xFF4285F4), // Google Blue
-        Color(0xFF9B72CB), // Purple
-        Color(0xFFD96570), // Soft Red
-        Color(0xFF1AA7EC), // Electric Blue
-        Color(0xFF00F5D4), // Teal/Green
-        Color(0xFFF4B400)  // Golden Yellow
-    ))
+    AURORA("Aurora", listOf(
+        Color(0xFF030713),
+        Color(0xFF4169E1),
+        Color(0xFF7753B8),
+        Color(0xFFC25A83),
+        Color(0xFF2488B8),
+        Color(0xFF32A69A),
+    ));
+
+    companion object {
+        fun fromId(id: String?): Atmosphere = when (id) {
+            "GEMINI_ANIMATED" -> AURORA
+            else -> entries.firstOrNull { it.name == id } ?: DEEP_SPACE
+        }
+    }
+}
+
+enum class AuroraMotion(val id: String, val frameDelayMillis: Long, val phaseStep: Float) {
+    CALM("CALM", 66L, 0.006f),
+    NORMAL("NORMAL", 42L, 0.012f),
+    OFF("OFF", Long.MAX_VALUE, 0f);
+
+    fun shouldAnimate(
+        isVisible: Boolean,
+        reducedAnimations: Boolean,
+        redNightMode: Boolean,
+        photoBackgroundActive: Boolean,
+    ): Boolean = this != OFF && isVisible && !reducedAnimations && !redNightMode && !photoBackgroundActive
+
+    companion object {
+        fun fromId(id: String?): AuroraMotion = entries.firstOrNull { it.id == id } ?: NORMAL
+    }
 }
 
 data class BackgroundConfig(
@@ -46,6 +75,8 @@ data class BackgroundConfig(
     val reducedAnimations: Boolean = false,
     val redNightMode: Boolean = false,
     val photoBackgroundActive: Boolean = false,
+    val auroraMotion: AuroraMotion = AuroraMotion.NORMAL,
+    val dimMode: Boolean = false,
 )
 
 @Composable
@@ -54,6 +85,13 @@ fun AmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val auroraCanAnimate = config.auroraMotion.shouldAnimate(
+        isVisible = true,
+        reducedAnimations = config.reducedAnimations,
+        redNightMode = config.redNightMode,
+        photoBackgroundActive = config.photoBackgroundActive,
+    )
+
     // When local photos are visible, PhotoSlideshowBackground renders behind this wrapper
     // with its own legible scrim; skip the opaque atmosphere layers so photos show through.
     if (config.photoBackgroundActive) {
@@ -88,7 +126,15 @@ fun AmbientBackground(
         return
     }
 
-    AnimatedAmbientBackground(config = config, modifier = modifier, content = content)
+    if (config.atmosphere == Atmosphere.AURORA) {
+        if (auroraCanAnimate) {
+            AuroraAmbientBackground(config = config, modifier = modifier, content = content)
+        } else {
+            StaticAmbientBackground(config = config, modifier = modifier, content = content)
+        }
+    } else {
+        AnimatedAmbientBackground(config = config, modifier = modifier, content = content)
+    }
 }
 
 @Composable
@@ -114,7 +160,38 @@ private fun StaticAmbientBackground(
                 baseColor = baseColor,
                 blobColors = blobColors,
                 timePhases = staticPhases,
-                pulse = 1f,
+                pulse = if (config.dimMode) 0.58f else 1f,
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+private fun AuroraAmbientBackground(
+    config: BackgroundConfig,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(lifecycle, config.auroraMotion) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                delay(config.auroraMotion.frameDelayMillis)
+                phase.floatValue = (phase.floatValue + config.auroraMotion.phaseStep) % (2f * PI.toFloat())
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            renderAuroraStyle(
+                w = size.width,
+                h = size.height,
+                timePhases = listOf(phase),
+                colors = config.atmosphere.colors.drop(1),
+                pulse = if (config.dimMode) 0.62f else 1f,
             )
         }
         content()
@@ -162,7 +239,7 @@ private fun AnimatedAmbientBackground(
                 baseColor = baseColor,
                 blobColors = blobColors,
                 timePhases = timePhases,
-                pulse = pulse,
+                pulse = pulse * if (config.dimMode) 0.58f else 1f,
             )
         }
 
@@ -281,8 +358,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderAtmosphereLay
     drawRect(baseColor)
 
     when (atmosphere) {
-        Atmosphere.GEMINI_ANIMATED -> {
-            renderGeminiStyle(w, h, timePhases, blobColors, pulse)
+        Atmosphere.AURORA -> {
+            renderAuroraStyle(w, h, timePhases, blobColors, pulse)
         }
         Atmosphere.NORDIC_AURORA -> {
             renderAuroraStyle(w, h, timePhases, blobColors, pulse)
@@ -322,80 +399,58 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderAtmosphereLay
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderGeminiStyle(
-    w: Float, h: Float, 
-    timePhases: List<State<Float>>, 
-    colors: List<Color>,
-    pulse: Float
-) {
-    // Gemini style uses overlapping large mesh gradients that move more fluidly
-    colors.forEachIndexed { index, color ->
-        val phase = timePhases[index % timePhases.size].value
-        val angle = Math.toRadians(phase.toDouble())
-        
-        // Much more dynamic and unpredictable movement patterns
-        val speedMult = 1.0 + (index * 0.15)
-        val xShift = (cos(angle * 0.7 * speedMult) * 0.5 + sin(angle * 0.4) * 0.2).toFloat()
-        val yShift = (sin(angle * 0.5 * speedMult) * 0.4 + cos(angle * 0.3) * 0.1).toFloat()
-        
-        val center = Offset(
-            x = (w * (0.5f + xShift)),
-            y = (h * (0.5f + yShift))
-        )
-        
-        // Varying radii to create depth
-        val radiusBase = if (index % 2 == 0) 1.4f else 1.0f
-        val radius = w * (radiusBase + (index * 0.15f))
-        
-        // Layer blending: higher indices (new colors) are more subtle
-        val alphaBase = when(index) {
-            0 -> 0.55f
-            1 -> 0.45f
-            2 -> 0.40f
-            else -> 0.30f
-        }
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to color.copy(alpha = alphaBase * pulse),
-                0.5f to color.copy(alpha = (alphaBase * 0.4f) * pulse),
-                1.0f to Color.Transparent,
-                center = center,
-                radius = radius
-            ),
-            center = center,
-            radius = radius
-        )
-    }
-}
-
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderAuroraStyle(
-    w: Float, h: Float, 
-    timePhases: List<State<Float>>, 
+    w: Float,
+    h: Float,
+    timePhases: List<State<Float>>,
     colors: List<Color>,
-    pulse: Float
+    pulse: Float,
 ) {
-    // Aurora style uses vertical stretched blobs with wave-like movement
-    colors.forEachIndexed { index, color ->
-        val phase = timePhases[index % timePhases.size].value
-        val angle = Math.toRadians(phase.toDouble())
-        
-        val xPos = (0.2f + (index * 0.3f) + (sin(angle * 0.5) * 0.1f)).toFloat()
-        val center = Offset(w * xPos, h * 0.3f)
-        val rectH = h * 1.2f
-        
+    val phase = timePhases.firstOrNull()?.value ?: 0f
+    val driftX = sin(phase.toDouble()).toFloat() * w * 0.035f
+    val driftY = sin(phase.toDouble() * 0.67).toFloat() * h * 0.025f
+
+    drawRect(Color(0xFF030713))
+    val glowRadius = size.maxDimension * 0.72f
+    listOf(
+        Triple(Offset(-w * 0.03f + driftX, h * 0.12f + driftY), colors.getOrElse(0) { Color(0xFF4169E1) }, 0.34f),
+        Triple(Offset(w * 0.98f - driftX, h * 0.22f - driftY), colors.getOrElse(1) { Color(0xFF7753B8) }, 0.30f),
+        Triple(Offset(w * 0.86f + driftX, h * 0.95f - driftY), colors.getOrElse(2) { Color(0xFFC25A83) }, 0.22f),
+        Triple(Offset(w * 0.14f - driftX, h * 0.88f + driftY), colors.getOrElse(3) { Color(0xFF32A69A) }, 0.24f),
+    ).forEach { (center, color, alpha) ->
         drawCircle(
             brush = Brush.radialGradient(
-                0.0f to color.copy(alpha = 0.4f * pulse),
-                0.6f to color.copy(alpha = 0.1f * pulse),
-                1.0f to Color.Transparent,
+                0f to color.copy(alpha = alpha * pulse),
+                0.42f to color.copy(alpha = alpha * 0.46f * pulse),
+                1f to Color.Transparent,
                 center = center,
-                radius = rectH
+                radius = glowRadius,
             ),
             center = center,
-            radius = rectH
+            radius = glowRadius,
         )
     }
+
+    // Soft, wide ribbons stay near the upper and lower thirds to keep the clock legible.
+    val ribbonColors = listOf(
+        Color.Transparent,
+        colors.getOrElse(0) { Color(0xFF4169E1) }.copy(alpha = 0.12f * pulse),
+        colors.getOrElse(1) { Color(0xFF7753B8) }.copy(alpha = 0.16f * pulse),
+        colors.getOrElse(2) { Color(0xFFC25A83) }.copy(alpha = 0.10f * pulse),
+        Color.Transparent,
+    )
+    val ribbon = androidx.compose.ui.graphics.Path().apply {
+        moveTo(-w * 0.08f, h * (0.28f + sin(phase.toDouble()).toFloat() * 0.035f))
+        cubicTo(w * 0.28f, h * 0.06f, w * 0.66f, h * 0.47f, w * 1.08f, h * 0.18f)
+    }
+    drawPath(
+        path = ribbon,
+        brush = Brush.linearGradient(ribbonColors, start = Offset(0f, 0f), end = Offset(w, h * 0.42f)),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = h * 0.15f,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+        ),
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderOceanStyle(
