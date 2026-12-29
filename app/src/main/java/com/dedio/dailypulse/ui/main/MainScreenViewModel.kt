@@ -11,6 +11,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dedio.dailypulse.background.Atmosphere
 import com.dedio.dailypulse.settings.AppSettings
+import com.dedio.dailypulse.settings.DashboardScene
+import com.dedio.dailypulse.settings.DisplayDensity
+import com.dedio.dailypulse.settings.KeepAwakeMode
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import kotlinx.coroutines.delay
@@ -65,6 +68,38 @@ internal fun currentHourFlow(
         delayFn(millisUntilNextMinute(now))
     }
 }.distinctUntilChanged()
+
+/**
+ * Deterministic 2D pixel-shift pattern for OLED/LCD anti burn-in protection.
+ * Traverses a 5x5 grid in [-maxShiftPx..maxShiftPx] so wear is distributed evenly.
+ */
+internal fun nextBurnInOffset(step: Int, maxShiftPx: Int = 6): Offset {
+    if (maxShiftPx <= 0) return Offset.Zero
+    val coords = listOf(-2, -1, 0, 1, 2)
+    val index = step.mod(25)
+    val xStep = coords[(index * 7) % 5]
+    val yStep = coords[((index / 5) + (index * 3)) % 5]
+    val unit = maxShiftPx / 2f
+    return Offset(x = xStep * unit, y = yStep * unit)
+}
+
+/**
+ * Determines whether FLAG_KEEP_SCREEN_ON should be held given user mode, charging state,
+ * and whether the device is currently inside a sleep window that allows screen off.
+ */
+internal fun shouldKeepScreenAwake(
+    mode: KeepAwakeMode,
+    isCharging: Boolean,
+    isSleepActive: Boolean,
+    allowScreenOffInSleep: Boolean,
+): Boolean {
+    if (isSleepActive && allowScreenOffInSleep) return false
+    return when (mode) {
+        KeepAwakeMode.OFF -> false
+        KeepAwakeMode.WHILE_CHARGING -> isCharging
+        KeepAwakeMode.ALWAYS -> true
+    }
+}
 
 class MainScreenViewModel(
     application: Application,
@@ -125,11 +160,45 @@ class MainScreenViewModel(
     val nightModeEnd = appSettings.nightModeEnd.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 7)
     val nightBrightness = appSettings.nightModeBrightness.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.3f)
 
+    // --- Scenes & Old-Device Screen Management ---
+    val activeScene = appSettings.activeScene.map { DashboardScene.fromId(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardScene.CUSTOM)
+    val hasCustomSnapshot = appSettings.customSnapshotJson.map { !it.isNullOrBlank() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val displayDensity = appSettings.displayDensity.map { DisplayDensity.fromId(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DisplayDensity.COMFORTABLE)
+    val screenBrightness = appSettings.screenBrightness
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), -1f)
+    val gestureBrightnessEnabled = appSettings.gestureBrightnessEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    val redNightModeEnabled = appSettings.redNightModeEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val redNightWithSchedule = appSettings.redNightWithSchedule
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val powerSaverEnabled = appSettings.powerSaverEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val keepAwakeMode = appSettings.keepAwakeMode.map { KeepAwakeMode.fromId(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), KeepAwakeMode.OFF)
+    val idleDimEnabled = appSettings.idleDimEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val idleDimMinutes = appSettings.idleDimMinutes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 2)
+    val sleepScheduleEnabled = appSettings.sleepScheduleEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    val sleepStartHour = appSettings.sleepStartHour
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 23)
+    val sleepEndHour = appSettings.sleepEndHour
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 6)
+    val allowScreenOffInSleep = appSettings.allowScreenOffInSleep
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    val chargeDockScene = appSettings.chargeDockScene
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "NONE")
+
     // --- Burn-in Protection ---
     private val _burnInOffset = MutableStateFlow(Offset.Zero)
     val burnInOffset: StateFlow<Offset> = _burnInOffset.asStateFlow()
 
-    // --- Night Shift Logic (reactive to wall-clock time changes) ---
+    // --- Night / Dim / Sleep Schedule Logic ---
     val isNightTime: StateFlow<Boolean> = combine(
         currentHourFlow(),
         nightModeStart,
@@ -149,20 +218,52 @@ class MainScreenViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
 
+    val isSleepScheduleActive: StateFlow<Boolean> = combine(
+        sleepScheduleEnabled,
+        currentHourFlow(),
+        sleepStartHour,
+        sleepEndHour,
+    ) { enabled, hour, start, end ->
+        enabled && isHourInNightRange(hour = hour, startHour = start, endHour = end)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
+
+    val effectiveRedNightMode: StateFlow<Boolean> = combine(
+        redNightModeEnabled,
+        redNightWithSchedule,
+        applyNightShift,
+    ) { manualRed, withSchedule, dimActive ->
+        manualRed || (withSchedule && dimActive)
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
+
+    val effectiveReducedAnimations: StateFlow<Boolean> = combine(
+        powerSaverEnabled,
+        effectiveRedNightMode,
+    ) { powerSaver, redNight ->
+        powerSaver || redNight
+    }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), initialValue = false)
+
     // --- Dynamic Location Tracking ---
     private val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 
     init {
-        // 1. Burn-in Protection Loop
+        // 1. Deterministic Burn-in Protection Loop (slower in Power Saver)
         viewModelScope.launch {
-            appSettings.antiBurnInEnabled.collectLatest { enabled ->
+            combine(appSettings.antiBurnInEnabled, powerSaverEnabled) { enabled, saver ->
+                enabled to saver
+            }.collectLatest { (enabled, saver) ->
                 if (enabled) {
+                    var step = 0
+                    val interval = if (saver) 2.minutes else 1.minutes
                     while (true) {
-                        delay(1.minutes)
-                        _burnInOffset.value = Offset(
-                            x = (-3..3).random().toFloat(),
-                            y = (-3..3).random().toFloat(),
-                        )
+                        delay(interval)
+                        step++
+                        _burnInOffset.value = nextBurnInOffset(step)
                     }
                 } else {
                     _burnInOffset.value = Offset.Zero
@@ -230,5 +331,29 @@ class MainScreenViewModel(
 
     fun setClockType(type: String) {
         viewModelScope.launch { appSettings.setClockType(type) }
+    }
+
+    fun applyScene(scene: DashboardScene) {
+        viewModelScope.launch { appSettings.applyScenePreset(scene) }
+    }
+
+    fun restoreCustomScene() {
+        viewModelScope.launch { appSettings.restoreCustomSnapshot() }
+    }
+
+    fun setScreenBrightness(brightness: Float) {
+        viewModelScope.launch { appSettings.setScreenBrightness(brightness) }
+    }
+
+    fun setRedNightMode(enabled: Boolean) {
+        viewModelScope.launch { appSettings.setRedNightModeEnabled(enabled) }
+    }
+
+    fun setPowerSaver(enabled: Boolean) {
+        viewModelScope.launch { appSettings.setPowerSaverEnabled(enabled) }
+    }
+
+    fun setKeepAwakeMode(mode: KeepAwakeMode) {
+        viewModelScope.launch { appSettings.setKeepAwakeMode(mode.id) }
     }
 }

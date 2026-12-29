@@ -1,5 +1,9 @@
 package com.dedio.dailypulse.news
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
 data class NewsItem(
     val title: String,
     val description: String,
@@ -7,6 +11,21 @@ data class NewsItem(
     val source: String,
     val link: String
 )
+
+object NewsCacheCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encode(items: List<NewsItem>): String = json.encodeToString(items)
+
+    fun decode(raw: String?): List<NewsItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<NewsItem>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
 
 data class RssSource(
     val name: String,

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "daily_pulse_settings")
@@ -75,6 +76,31 @@ class AppSettings(private val context: Context) {
 
         val RADIO_ENABLED = booleanPreferencesKey("radio_enabled")
         val LYRICS_ENABLED = booleanPreferencesKey("lyrics_enabled")
+
+        // Wave: Old-device reliability (scenes, screen management, honest cache)
+        val ACTIVE_SCENE = stringPreferencesKey("active_scene")
+        val CUSTOM_SNAPSHOT_JSON = stringPreferencesKey("custom_snapshot_json")
+        val DISPLAY_DENSITY = stringPreferencesKey("display_density")
+        val SCREEN_BRIGHTNESS = floatPreferencesKey("screen_brightness")
+        val GESTURE_BRIGHTNESS_ENABLED = booleanPreferencesKey("gesture_brightness_enabled")
+        val RED_NIGHT_MODE_ENABLED = booleanPreferencesKey("red_night_mode_enabled")
+        val RED_NIGHT_WITH_SCHEDULE = booleanPreferencesKey("red_night_with_schedule")
+        val POWER_SAVER_ENABLED = booleanPreferencesKey("power_saver_enabled")
+        val KEEP_AWAKE_MODE = stringPreferencesKey("keep_awake_mode")
+        val IDLE_DIM_ENABLED = booleanPreferencesKey("idle_dim_enabled")
+        val IDLE_DIM_MINUTES = intPreferencesKey("idle_dim_minutes")
+        val SLEEP_SCHEDULE_ENABLED = booleanPreferencesKey("sleep_schedule_enabled")
+        val SLEEP_START_HOUR = intPreferencesKey("sleep_start_hour")
+        val SLEEP_END_HOUR = intPreferencesKey("sleep_end_hour")
+        val ALLOW_SCREEN_OFF_IN_SLEEP = booleanPreferencesKey("allow_screen_off_in_sleep")
+        val CHARGE_DOCK_SCENE = stringPreferencesKey("charge_dock_scene")
+
+        val LAST_WEATHER_UPDATED_AT = longPreferencesKey("last_weather_updated_at")
+        val LAST_WEATHER_CITY_KEY = stringPreferencesKey("last_weather_city_key")
+        val LAST_NEWS_JSON = stringPreferencesKey("last_news_json")
+        val LAST_NEWS_UPDATED_AT = longPreferencesKey("last_news_updated_at")
+        val LAST_VISUAL_NEWS_JSON = stringPreferencesKey("last_visual_news_json")
+        val LAST_VISUAL_NEWS_UPDATED_AT = longPreferencesKey("last_visual_news_updated_at")
 
         val DEFAULT_WIDGET_ORDER: List<String> = listOf(
             "WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "MEDIA", "TIMER",
@@ -241,5 +267,191 @@ class AppSettings(private val context: Context) {
     val countdownLabel: Flow<String> = context.dataStore.data.map { it[COUNTDOWN_LABEL] ?: "Christmas" }
     suspend fun setCountdownTarget(date: String, label: String) {
         context.dataStore.edit { it[COUNTDOWN_DATE] = date; it[COUNTDOWN_LABEL] = label }
+    }
+
+    // ─── Scenes & Display Management ───
+    val activeScene: Flow<String> = context.dataStore.data.map { it[ACTIVE_SCENE] ?: DashboardScene.CUSTOM.id }
+    val customSnapshotJson: Flow<String?> = context.dataStore.data.map { it[CUSTOM_SNAPSHOT_JSON] }
+
+    val displayDensity: Flow<String> = context.dataStore.data.map { it[DISPLAY_DENSITY] ?: DisplayDensity.COMFORTABLE.id }
+    suspend fun setDisplayDensity(density: String) { context.dataStore.edit { it[DISPLAY_DENSITY] = density } }
+
+    val screenBrightness: Flow<Float> = context.dataStore.data.map { it[SCREEN_BRIGHTNESS] ?: -1f }
+    suspend fun setScreenBrightness(brightness: Float) { context.dataStore.edit { it[SCREEN_BRIGHTNESS] = brightness } }
+
+    val gestureBrightnessEnabled: Flow<Boolean> = context.dataStore.data.map { it[GESTURE_BRIGHTNESS_ENABLED] ?: true }
+    suspend fun setGestureBrightnessEnabled(enabled: Boolean) { context.dataStore.edit { it[GESTURE_BRIGHTNESS_ENABLED] = enabled } }
+
+    val redNightModeEnabled: Flow<Boolean> = context.dataStore.data.map { it[RED_NIGHT_MODE_ENABLED] ?: false }
+    suspend fun setRedNightModeEnabled(enabled: Boolean) { context.dataStore.edit { it[RED_NIGHT_MODE_ENABLED] = enabled } }
+
+    val redNightWithSchedule: Flow<Boolean> = context.dataStore.data.map { it[RED_NIGHT_WITH_SCHEDULE] ?: false }
+    suspend fun setRedNightWithSchedule(enabled: Boolean) { context.dataStore.edit { it[RED_NIGHT_WITH_SCHEDULE] = enabled } }
+
+    val powerSaverEnabled: Flow<Boolean> = context.dataStore.data.map { it[POWER_SAVER_ENABLED] ?: false }
+    suspend fun setPowerSaverEnabled(enabled: Boolean) { context.dataStore.edit { it[POWER_SAVER_ENABLED] = enabled } }
+
+    val keepAwakeMode: Flow<String> = context.dataStore.data.map { it[KEEP_AWAKE_MODE] ?: KeepAwakeMode.OFF.id }
+    suspend fun setKeepAwakeMode(mode: String) { context.dataStore.edit { it[KEEP_AWAKE_MODE] = mode } }
+
+    val idleDimEnabled: Flow<Boolean> = context.dataStore.data.map { it[IDLE_DIM_ENABLED] ?: false }
+    suspend fun setIdleDimEnabled(enabled: Boolean) { context.dataStore.edit { it[IDLE_DIM_ENABLED] = enabled } }
+
+    val idleDimMinutes: Flow<Int> = context.dataStore.data.map { it[IDLE_DIM_MINUTES] ?: 2 }
+    suspend fun setIdleDimMinutes(minutes: Int) { context.dataStore.edit { it[IDLE_DIM_MINUTES] = minutes.coerceIn(1, 30) } }
+
+    val sleepScheduleEnabled: Flow<Boolean> = context.dataStore.data.map { it[SLEEP_SCHEDULE_ENABLED] ?: false }
+    suspend fun setSleepScheduleEnabled(enabled: Boolean) { context.dataStore.edit { it[SLEEP_SCHEDULE_ENABLED] = enabled } }
+
+    val sleepStartHour: Flow<Int> = context.dataStore.data.map { it[SLEEP_START_HOUR] ?: 23 }
+    suspend fun setSleepStartHour(hour: Int) { context.dataStore.edit { it[SLEEP_START_HOUR] = hour.coerceIn(0, 23) } }
+
+    val sleepEndHour: Flow<Int> = context.dataStore.data.map { it[SLEEP_END_HOUR] ?: 6 }
+    suspend fun setSleepEndHour(hour: Int) { context.dataStore.edit { it[SLEEP_END_HOUR] = hour.coerceIn(0, 23) } }
+
+    val allowScreenOffInSleep: Flow<Boolean> = context.dataStore.data.map { it[ALLOW_SCREEN_OFF_IN_SLEEP] ?: true }
+    suspend fun setAllowScreenOffInSleep(allow: Boolean) { context.dataStore.edit { it[ALLOW_SCREEN_OFF_IN_SLEEP] = allow } }
+
+    val chargeDockScene: Flow<String> = context.dataStore.data.map { it[CHARGE_DOCK_SCENE] ?: "NONE" }
+    suspend fun setChargeDockScene(sceneId: String) { context.dataStore.edit { it[CHARGE_DOCK_SCENE] = sceneId } }
+
+    // ─── Offline Cache Metadata ───
+    val lastWeatherUpdatedAt: Flow<Long> = context.dataStore.data.map { it[LAST_WEATHER_UPDATED_AT] ?: 0L }
+    val lastWeatherCityKey: Flow<String?> = context.dataStore.data.map { it[LAST_WEATHER_CITY_KEY] }
+    suspend fun setWeatherCache(json: String, updatedAtMs: Long, cityKey: String) {
+        context.dataStore.edit {
+            it[LAST_WEATHER_JSON] = json
+            it[LAST_WEATHER_UPDATED_AT] = updatedAtMs
+            it[LAST_WEATHER_CITY_KEY] = cityKey
+        }
+    }
+
+    val lastNewsJson: Flow<String?> = context.dataStore.data.map { it[LAST_NEWS_JSON] }
+    val lastNewsUpdatedAt: Flow<Long> = context.dataStore.data.map { it[LAST_NEWS_UPDATED_AT] ?: 0L }
+    suspend fun setNewsCache(json: String, updatedAtMs: Long) {
+        context.dataStore.edit {
+            it[LAST_NEWS_JSON] = json
+            it[LAST_NEWS_UPDATED_AT] = updatedAtMs
+        }
+    }
+
+    val lastVisualNewsJson: Flow<String?> = context.dataStore.data.map { it[LAST_VISUAL_NEWS_JSON] }
+    val lastVisualNewsUpdatedAt: Flow<Long> = context.dataStore.data.map { it[LAST_VISUAL_NEWS_UPDATED_AT] ?: 0L }
+    suspend fun setVisualNewsCache(json: String, updatedAtMs: Long) {
+        context.dataStore.edit {
+            it[LAST_VISUAL_NEWS_JSON] = json
+            it[LAST_VISUAL_NEWS_UPDATED_AT] = updatedAtMs
+        }
+    }
+
+    // ─── Scene Application & Custom Snapshot Preservation ───
+    suspend fun markCustomized() {
+        context.dataStore.edit { prefs ->
+            prefs[ACTIVE_SCENE] = DashboardScene.CUSTOM.id
+        }
+    }
+
+    suspend fun applyScenePreset(scene: DashboardScene) {
+        if (scene == DashboardScene.CUSTOM) {
+            restoreCustomSnapshot()
+            return
+        }
+        val spec = ScenePresets.getSpec(scene) ?: return
+        context.dataStore.edit { prefs ->
+            val currentScene = DashboardScene.fromId(prefs[ACTIVE_SCENE])
+            if (currentScene == DashboardScene.CUSTOM || prefs[CUSTOM_SNAPSHOT_JSON].isNullOrBlank()) {
+                val snapshot = snapshotFromPreferences(prefs)
+                prefs[CUSTOM_SNAPSHOT_JSON] = ScenePresets.encodeSnapshot(snapshot)
+            }
+
+            val mergedOrder = ScenePresets.mergePresetOrder(spec.preferredTopOrder)
+            prefs[WIDGET_ORDER] = mergedOrder.joinToString(",")
+            applyWidgetStates(prefs) { id -> id in spec.enabledWidgets }
+            prefs[NEWS_ENABLED] = spec.newsEnabled
+            prefs[DISPLAY_DENSITY] = spec.density.id
+            prefs[SCREEN_BRIGHTNESS] = spec.suggestedBrightness
+            prefs[ATMOSPHERE_NAME] = spec.atmosphere.name
+            prefs[POWER_SAVER_ENABLED] = spec.reducedAnimations
+            prefs[RED_NIGHT_MODE_ENABLED] = spec.redNightMode
+            prefs[NIGHT_SHIFT_ENABLED] = spec.nightShiftEnabled
+            prefs[SHOW_SECONDS] = spec.showSeconds
+            prefs[ACTIVE_SCENE] = scene.id
+        }
+    }
+
+    suspend fun restoreCustomSnapshot() {
+        context.dataStore.edit { prefs ->
+            val snapshot = ScenePresets.decodeSnapshot(prefs[CUSTOM_SNAPSHOT_JSON])
+            if (snapshot != null) {
+                prefs[CLOCK_TYPE] = snapshot.clockType
+                prefs[CLOCK_COLOR] = snapshot.clockColor
+                prefs[SHOW_SECONDS] = snapshot.showSeconds
+                prefs[ATMOSPHERE_NAME] = snapshot.atmosphereName
+                prefs[NEWS_ENABLED] = snapshot.newsEnabled
+                prefs[WIDGET_ORDER] = mergeWidgetOrder(snapshot.widgetOrder.joinToString(",")).joinToString(",")
+                applyWidgetStates(prefs) { id -> snapshot.enabledWidgets[id] ?: false }
+                prefs[DISPLAY_DENSITY] = snapshot.displayDensity
+                prefs[SCREEN_BRIGHTNESS] = snapshot.screenBrightness
+                prefs[NIGHT_SHIFT_ENABLED] = snapshot.nightShiftEnabled
+                prefs[RED_NIGHT_MODE_ENABLED] = snapshot.redNightModeEnabled
+                prefs[POWER_SAVER_ENABLED] = snapshot.powerSaverEnabled
+                prefs[KEEP_AWAKE_MODE] = snapshot.keepAwakeMode
+            }
+            prefs[ACTIVE_SCENE] = DashboardScene.CUSTOM.id
+        }
+    }
+
+    suspend fun hasCustomSnapshot(): Boolean {
+        val raw = context.dataStore.data.first()[CUSTOM_SNAPSHOT_JSON]
+        return !raw.isNullOrBlank()
+    }
+
+    private fun snapshotFromPreferences(prefs: Preferences): CustomDashboardSnapshot {
+        val enabledMap = mapOf(
+            "WORLD_CLOCK" to (prefs[WORLD_CLOCK_ENABLED] ?: false),
+            "STATS" to (prefs[STATS_ENABLED] ?: false),
+            "WEATHER" to (prefs[WEATHER_ENABLED] ?: true),
+            "CALENDAR" to (prefs[CALENDAR_ENABLED] ?: true),
+            "MEDIA" to (prefs[MEDIA_ENABLED] ?: true),
+            "TIMER" to (prefs[TIMER_ENABLED] ?: true),
+            "INSPIRATION" to (prefs[INSPIRATION_ENABLED] ?: false),
+            "DISCOVERY" to (prefs[DISCOVERY_ENABLED] ?: false),
+            "ON_THIS_DAY" to (prefs[ON_THIS_DAY_ENABLED] ?: false),
+            "VISUAL_NEWS" to (prefs[VISUAL_NEWS_ENABLED] ?: false),
+            "COUNTDOWN" to (prefs[COUNTDOWN_ENABLED] ?: false),
+            "RADIO" to (prefs[RADIO_ENABLED] ?: false),
+            "LYRICS" to (prefs[LYRICS_ENABLED] ?: false),
+        )
+        return CustomDashboardSnapshot(
+            clockType = prefs[CLOCK_TYPE] ?: "FLIP",
+            clockColor = prefs[CLOCK_COLOR] ?: 0xFFE8E8E8L,
+            showSeconds = prefs[SHOW_SECONDS] ?: true,
+            atmosphereName = prefs[ATMOSPHERE_NAME] ?: "DEEP_SPACE",
+            newsEnabled = prefs[NEWS_ENABLED] ?: true,
+            widgetOrder = mergeWidgetOrder(prefs[WIDGET_ORDER]),
+            enabledWidgets = enabledMap,
+            displayDensity = prefs[DISPLAY_DENSITY] ?: DisplayDensity.COMFORTABLE.id,
+            screenBrightness = prefs[SCREEN_BRIGHTNESS] ?: -1f,
+            nightShiftEnabled = prefs[NIGHT_SHIFT_ENABLED] ?: false,
+            redNightModeEnabled = prefs[RED_NIGHT_MODE_ENABLED] ?: false,
+            powerSaverEnabled = prefs[POWER_SAVER_ENABLED] ?: false,
+            keepAwakeMode = prefs[KEEP_AWAKE_MODE] ?: KeepAwakeMode.OFF.id,
+        )
+    }
+
+    private fun applyWidgetStates(prefs: MutablePreferences, enabledFor: (String) -> Boolean) {
+        prefs[WORLD_CLOCK_ENABLED] = enabledFor("WORLD_CLOCK")
+        prefs[STATS_ENABLED] = enabledFor("STATS")
+        prefs[WEATHER_ENABLED] = enabledFor("WEATHER")
+        prefs[CALENDAR_ENABLED] = enabledFor("CALENDAR")
+        prefs[MEDIA_ENABLED] = enabledFor("MEDIA")
+        prefs[TIMER_ENABLED] = enabledFor("TIMER")
+        prefs[INSPIRATION_ENABLED] = enabledFor("INSPIRATION")
+        prefs[DISCOVERY_ENABLED] = enabledFor("DISCOVERY")
+        prefs[ON_THIS_DAY_ENABLED] = enabledFor("ON_THIS_DAY")
+        prefs[VISUAL_NEWS_ENABLED] = enabledFor("VISUAL_NEWS")
+        prefs[COUNTDOWN_ENABLED] = enabledFor("COUNTDOWN")
+        prefs[RADIO_ENABLED] = enabledFor("RADIO")
+        prefs[LYRICS_ENABLED] = enabledFor("LYRICS")
     }
 }

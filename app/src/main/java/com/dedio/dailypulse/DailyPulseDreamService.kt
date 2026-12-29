@@ -67,7 +67,7 @@ class DailyPulseDreamService : DreamService(), LifecycleOwner, ViewModelStoreOwn
 
         setContentView(composeView)
 
-        // Brightness management
+        // Brightness management: bright only while charging and not in Red Night Mode
         if (batteryReceiver == null) {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
             batteryReceiver = object : BroadcastReceiver() {

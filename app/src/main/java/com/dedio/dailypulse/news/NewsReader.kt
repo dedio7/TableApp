@@ -24,14 +24,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+import com.dedio.dailypulse.network.CachePolicy
+import com.dedio.dailypulse.ui.i18n.LocalStrings
+
 @Composable
 fun NewsReaderPanel(
     visible: Boolean,
     newsItems: List<NewsItem>,
+    lastUpdatedAt: Long = 0L,
+    isOffline: Boolean = false,
+    language: String = "IT",
     onDismiss: () -> Unit
 ) {
     var selectedIndex by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
+    val strings = LocalStrings.current
 
     LaunchedEffect(visible) {
         if (visible) selectedIndex = 0
@@ -64,14 +71,29 @@ fun NewsReaderPanel(
                         .fillMaxHeight()
                         .background(Color.Black.copy(alpha = 0.2f))
                 ) {
-                    Text(
-                        text = "Notizie Recenti",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(20.dp)
-                    )
-                    
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = strings.recentNews,
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (lastUpdatedAt > 0L) {
+                            val now = System.currentTimeMillis()
+                            val freshness = if (isOffline) {
+                                strings.cachedAgeLabel.format(CachePolicy.formatCacheAge(lastUpdatedAt, now, language))
+                            } else {
+                                strings.updatedAtLabel.format(CachePolicy.formatUpdateTimestamp(lastUpdatedAt, now, language))
+                            }
+                            Text(
+                                text = freshness,
+                                color = if (isOffline) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.6f),
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                    }
+
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
                         itemsIndexed(newsItems) { index, item ->
                             val isSelected = index == selectedIndex
@@ -106,7 +128,7 @@ fun NewsReaderPanel(
 
                 // Right: News Detail
                 if (newsItems.isNotEmpty()) {
-                    val item = newsItems[selectedIndex]
+                    val item = newsItems[selectedIndex.coerceIn(0, newsItems.lastIndex)]
                     Column(
                         modifier = Modifier
                             .weight(1.5f)
@@ -124,9 +146,9 @@ fun NewsReaderPanel(
                             color = Color.White.copy(alpha = 0.4f),
                             fontSize = 13.sp
                         )
-                        
+
                         Spacer(modifier = Modifier.height(16.dp))
-                        
+
                         Text(
                             text = item.title,
                             color = Color.White,
@@ -134,9 +156,9 @@ fun NewsReaderPanel(
                             fontWeight = FontWeight.Bold,
                             lineHeight = 34.sp
                         )
-                        
+
                         Spacer(modifier = Modifier.height(24.dp))
-                        
+
                         Text(
                             text = item.description,
                             color = Color.White.copy(alpha = 0.8f),
@@ -144,26 +166,26 @@ fun NewsReaderPanel(
                             lineHeight = 28.sp,
                             modifier = Modifier.weight(1f)
                         )
-                        
+
                         Spacer(modifier = Modifier.height(24.dp))
-                        
+
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            // Open Browser
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Color(0xFF2563EB))
                                     .clickable {
-                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.link))
-                                        context.startActivity(intent)
+                                        try {
+                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.link))
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) { }
                                     }
                                     .padding(horizontal = 24.dp, vertical = 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Leggi Articolo Completo", color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(strings.readFullArticle, color = Color.White, fontWeight = FontWeight.Bold)
                             }
-                            
-                            // Close Button
+
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
@@ -172,7 +194,7 @@ fun NewsReaderPanel(
                                     .padding(horizontal = 24.dp, vertical = 14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Chiudi", color = Color.White)
+                                Text(strings.close, color = Color.White)
                             }
                         }
                     }

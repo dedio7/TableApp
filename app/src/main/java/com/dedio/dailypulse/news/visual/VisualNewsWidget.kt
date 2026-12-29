@@ -21,40 +21,90 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.dedio.dailypulse.network.CachePolicy
 import com.dedio.dailypulse.network.NetworkClient
 import com.dedio.dailypulse.network.NetworkResult
+import com.dedio.dailypulse.settings.AppSettings
+import com.dedio.dailypulse.ui.i18n.LocalStrings
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserFactory
 import java.io.StringReader
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 @Composable
 fun VisualNewsWidget(
     modifier: Modifier = Modifier,
     textColor: Color = Color.White,
-    language: String = "IT"
+    language: String = "IT",
+    powerSaver: Boolean = false,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val appSettings = remember { AppSettings(context) }
+    val strings = LocalStrings.current
+
     var newsItems by remember { mutableStateOf<List<VisualNews>>(emptyList()) }
     var currentIndex by remember { mutableIntStateOf(0) }
     var detailsOpen by remember { mutableStateOf(false) }
-    
-    LaunchedEffect(language) {
-        while(true) {
-            val items = fetchLatestVisualNews(language)
-            if (items.isNotEmpty()) {
-                newsItems = items
-                currentIndex = 0
-            }
-            delay(15.minutes)
+    var isOffline by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(true) }
+    var lastUpdatedAt by remember { mutableLongStateOf(0L) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    LaunchedEffect(Unit) {
+        val cachedJson = appSettings.lastVisualNewsJson.firstOrNull()
+        val cachedTs = appSettings.lastVisualNewsUpdatedAt.firstOrNull() ?: 0L
+        val decoded = decodeVisualNewsCache(cachedJson)
+        if (decoded.isNotEmpty()) {
+            newsItems = decoded
+            lastUpdatedAt = cachedTs
+            nowMs = System.currentTimeMillis()
+            isOffline = true
         }
     }
 
-    // Auto-advance Carousel every 8 seconds
-    LaunchedEffect(newsItems) {
-        if (newsItems.isNotEmpty()) {
+    LaunchedEffect(lastUpdatedAt) {
+        while (lastUpdatedAt > 0L) {
+            nowMs = System.currentTimeMillis()
+            delay(1.minutes)
+        }
+    }
+
+    LaunchedEffect(language, powerSaver) {
+        var failureCount = 0
+        while (true) {
+            isLoading = true
+            val items = fetchLatestVisualNews(language)
+            val delayMs = if (items.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                newsItems = items
+                currentIndex = 0
+                lastUpdatedAt = now
+                nowMs = now
+                isOffline = false
+                failureCount = 0
+                appSettings.setVisualNewsCache(encodeVisualNewsCache(items), now)
+                if (powerSaver) 30.minutes.inWholeMilliseconds else 15.minutes.inWholeMilliseconds
+            } else {
+                failureCount++
+                isOffline = true
+                CachePolicy.computeBackoffDelayMs(failureCount)
+            }
+            isLoading = false
+            delay(delayMs.milliseconds)
+        }
+    }
+
+    // Auto-advance Carousel every 8s (16s in Power Saver)
+    LaunchedEffect(newsItems, powerSaver) {
+        if (newsItems.size > 1) {
+            val stepMs = if (powerSaver) 16_000L else 8_000L
             while (true) {
-                delay(8000L)
+                delay(stepMs)
                 currentIndex = (currentIndex + 1) % newsItems.size
             }
         }
@@ -81,7 +131,6 @@ fun VisualNewsWidget(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().customAlpha(0.55f)
                         )
-                        // Dark premium gradient overlay
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -97,7 +146,6 @@ fun VisualNewsWidget(
                                 )
                         )
                     } else {
-                        // Premium abstract gradient fallback
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -112,13 +160,33 @@ fun VisualNewsWidget(
                                 )
                         )
                     }
-                    
-                    // Main Content Overlay
+
+                    // Honest Freshness / Offline Badge
+                    if (lastUpdatedAt > 0L) {
+                        val badgeText = if (isOffline) {
+                            strings.cachedAgeLabel.format(CachePolicy.formatCacheAge(lastUpdatedAt, nowMs, language))
+                        } else {
+                            strings.updatedAtLabel.format(CachePolicy.formatUpdateTimestamp(lastUpdatedAt, nowMs, language))
+                        }
+                        Text(
+                            text = badgeText,
+                            color = if (isOffline) Color(0xFFFFB74D) else Color.White.copy(alpha = 0.7f),
+                            fontSize = 10.sp,
+                            fontWeight = if (isOffline) FontWeight.Bold else FontWeight.Normal,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(horizontal = 20.dp, vertical = 16.dp)
-                            .padding(end = 60.dp) // Leave space for dots
+                            .padding(end = 60.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -170,7 +238,6 @@ fun VisualNewsWidget(
                         )
                     }
 
-                    // Pager/Carousel Indicators (Dots)
                     if (newsItems.size > 1) {
                         Row(
                             modifier = Modifier
@@ -192,11 +259,15 @@ fun VisualNewsWidget(
                     }
                 }
             } else {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (language == "IT") "Caricamento notizie..." else "Loading news...",
-                        color = textColor.copy(alpha = 0.3f),
-                        fontSize = 12.sp
+                        text = if (isLoading) {
+                            if (language == "IT") "Caricamento notizie..." else "Loading news..."
+                        } else {
+                            strings.visualNewsOffline
+                        },
+                        color = if (isLoading) textColor.copy(alpha = 0.45f) else Color(0xFFFFB74D),
+                        fontSize = 13.sp
                     )
                 }
             }
@@ -401,6 +472,7 @@ private fun getRelativeTimeAgo(pubDateString: String, language: String): String 
     return if (language == "IT") "$diffDays gg fa" else "${diffDays}d ago"
 }
 
+@Serializable
 data class VisualNews(
     val title: String,
     val description: String,
@@ -409,6 +481,21 @@ data class VisualNews(
     val source: String,
     val link: String
 )
+
+private val visualNewsJson = Json { ignoreUnknownKeys = true }
+
+private fun encodeVisualNewsCache(items: List<VisualNews>): String {
+    return visualNewsJson.encodeToString(items)
+}
+
+private fun decodeVisualNewsCache(raw: String?): List<VisualNews> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return try {
+        visualNewsJson.decodeFromString<List<VisualNews>>(raw)
+    } catch (_: Exception) {
+        emptyList()
+    }
+}
 
 private fun Modifier.customAlpha(alpha: Float): Modifier = this.then(
     Modifier.drawWithContent {

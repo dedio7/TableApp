@@ -43,6 +43,8 @@ enum class Atmosphere(val displayName: String, val colors: List<Color>) {
 data class BackgroundConfig(
     val atmosphere: Atmosphere = Atmosphere.DEEP_SPACE,
     val isMusicPlaying: Boolean = false,
+    val reducedAnimations: Boolean = false,
+    val redNightMode: Boolean = false,
 )
 
 @Composable
@@ -51,9 +53,72 @@ fun AmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (config.redNightMode) {
+        Box(modifier = modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawRect(Color.Black)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color(0xFF4A0000).copy(alpha = 0.22f),
+                        1.0f to Color.Transparent,
+                        center = Offset(size.width * 0.5f, size.height * 0.35f),
+                        radius = size.maxDimension * 0.65f,
+                    ),
+                    center = Offset(size.width * 0.5f, size.height * 0.35f),
+                    radius = size.maxDimension * 0.65f,
+                )
+            }
+            content()
+        }
+        return
+    }
+
+    if (config.reducedAnimations) {
+        StaticAmbientBackground(config = config, modifier = modifier, content = content)
+        return
+    }
+
+    AnimatedAmbientBackground(config = config, modifier = modifier, content = content)
+}
+
+@Composable
+private fun StaticAmbientBackground(
+    config: BackgroundConfig,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val staticPhases = remember {
+        listOf(30f, 95f, 160f, 225f, 290f, 340f).map { mutableFloatStateOf(it) }
+    }
+    val atmosphere = config.atmosphere
+    val colors = atmosphere.colors
+    val baseColor = colors[0]
+    val blobColors = colors.drop(1)
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            renderAtmosphereLayers(
+                w = size.width,
+                h = size.height,
+                atmosphere = atmosphere,
+                baseColor = baseColor,
+                blobColors = blobColors,
+                timePhases = staticPhases,
+                pulse = 1f,
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+private fun AnimatedAmbientBackground(
+    config: BackgroundConfig,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val infiniteTransition = rememberInfiniteTransition(label = "ambientFlow")
-    
-    // Music Pulse - Dynamic for all themes
+
     val pulse by infiniteTransition.animateFloat(
         initialValue = 1f,
         targetValue = if (config.isMusicPlaying) 1.12f else 1.04f,
@@ -64,8 +129,6 @@ fun AmbientBackground(
         label = "pulse"
     )
 
-    // A list of time values for each possible blob (up to 6)
-    // We use different durations to make movement feel organic
     val durations = listOf(35000, 42000, 55000, 48000, 62000, 39000)
     val timePhases = durations.mapIndexed { index, duration ->
         infiniteTransition.animateFloat(
@@ -80,161 +143,172 @@ fun AmbientBackground(
     val baseColor = colors[0]
     val blobColors = colors.drop(1)
 
-    // Music visualizer animation phases (independent fast cycles)
-    val vizPhase1 by infiniteTransition.animateFloat(
+    Box(modifier = modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            renderAtmosphereLayers(
+                w = size.width,
+                h = size.height,
+                atmosphere = atmosphere,
+                baseColor = baseColor,
+                blobColors = blobColors,
+                timePhases = timePhases,
+                pulse = pulse,
+            )
+        }
+
+        // Music Visualizer Overlay — infinite loops run ONLY when music is actually playing
+        if (config.isMusicPlaying) {
+            MusicVisualizerOverlay()
+        }
+
+        content()
+    }
+}
+
+@Composable
+private fun MusicVisualizerOverlay() {
+    val vizTransition = rememberInfiniteTransition(label = "musicViz")
+    val vizPhase1 by vizTransition.animateFloat(
         initialValue = 0f, targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Restart),
         label = "viz1"
     )
-    val vizPhase2 by infiniteTransition.animateFloat(
+    val vizPhase2 by vizTransition.animateFloat(
         initialValue = 0f, targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
         label = "viz2"
     )
-    val vizPhase3 by infiniteTransition.animateFloat(
+    val vizPhase3 by vizTransition.animateFloat(
         initialValue = 0f, targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(650, easing = LinearEasing), RepeatMode.Restart),
         label = "viz3"
     )
-    val vizPulse by infiniteTransition.animateFloat(
+    val vizPulse by vizTransition.animateFloat(
         initialValue = 0.5f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "vizPulse"
     )
-    
-    Box(modifier = modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            
-            // 1. Solid Base
-            drawRect(baseColor)
 
-            // 2. Dynamic Rendering based on theme
-            when (atmosphere) {
-                Atmosphere.GEMINI_ANIMATED -> {
-                    // High-performance Mesh Gradient Simulation for Gemini
-                    renderGeminiStyle(w, h, timePhases, blobColors, pulse)
-                }
-                Atmosphere.NORDIC_AURORA -> {
-                    renderAuroraStyle(w, h, timePhases, blobColors, pulse)
-                }
-                Atmosphere.OCEAN_DEPTHS -> {
-                    renderOceanStyle(w, h, timePhases, blobColors, pulse)
-                }
-                else -> {
-                    // Standard organic blob system
-                    blobColors.forEachIndexed { index, color ->
-                        if (index < timePhases.size) {
-                            val phase = timePhases[index].value
-                            
-                            // Assign semi-random positions and orbits based on index
-                            val centerX = when (index % 4) {
-                                0 -> 0.3f; 1 -> 0.7f; 2 -> 0.4f; else -> 0.6f
-                            }
-                            val centerY = when (index % 3) {
-                                0 -> 0.4f; 1 -> 0.6f; else -> 0.5f
-                            }
-                            val orbitRadius = 0.2f + (index * 0.05f)
-                            val blobRadiusScale = 0.8f + (index * 0.1f)
-                            
-                            // Alpha gets softer for extra layers to avoid over-saturation
-                            val alphaScale = if (index > 2) 0.35f else 0.5f
-                            val finalColor = color.copy(alpha = alphaScale * pulse)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val vizColor = Color.White
 
-                            drawMovingBlob(
-                                w, h, 
-                                phase, 
-                                centerX, centerY, 
-                                orbitRadius, 
-                                finalColor, 
-                                blobRadiusScale,
-                                index
-                            )
-                        }
+        val barCount = 32
+        val barWidth = (w / (barCount * 2f))
+        val maxBarHeight = h * 0.25f
+        val baseY = h - 4.dp.toPx()
+
+        for (i in 0 until barCount) {
+            val t1 = Math.toRadians((vizPhase1 + i * 11.25))
+            val t2 = Math.toRadians((vizPhase2 + i * 7.5))
+            val t3 = Math.toRadians((vizPhase3 + i * 13.5))
+
+            val rawHeight = (
+                sin(t1) * 0.5 +
+                sin(t2) * 0.3 +
+                sin(t3) * 0.2
+            ).toFloat()
+            val barHeight = maxBarHeight * ((rawHeight + 1f) / 2f * 0.8f + 0.2f) * vizPulse
+
+            val xCenter = w * (i + 0.5f) / barCount
+            val alpha = 0.12f + 0.18f * vizPulse
+
+            drawRoundRect(
+                color = vizColor.copy(alpha = alpha),
+                topLeft = Offset(
+                    x = xCenter - barWidth / 2f,
+                    y = baseY - barHeight
+                ),
+                size = androidx.compose.ui.geometry.Size(
+                    width = barWidth,
+                    height = barHeight
+                ),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+            )
+
+            val topBarHeight = barHeight * 0.4f
+            drawRoundRect(
+                color = vizColor.copy(alpha = alpha * 0.5f),
+                topLeft = Offset(
+                    x = xCenter - barWidth / 2f,
+                    y = 4.dp.toPx()
+                ),
+                size = androidx.compose.ui.geometry.Size(
+                    width = barWidth,
+                    height = topBarHeight
+                ),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
+            )
+        }
+
+        val ringPhaseRad = Math.toRadians(vizPhase1.toDouble()).toFloat()
+        val ringRadius = (w * 0.15f) + (w * 0.05f * sin(ringPhaseRad))
+        drawCircle(
+            color = vizColor.copy(alpha = 0.06f * vizPulse),
+            radius = ringRadius,
+            center = Offset(w / 2f, h / 2f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+        )
+        drawCircle(
+            color = vizColor.copy(alpha = 0.03f * vizPulse),
+            radius = ringRadius * 1.6f,
+            center = Offset(w / 2f, h / 2f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+        )
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.renderAtmosphereLayers(
+    w: Float,
+    h: Float,
+    atmosphere: Atmosphere,
+    baseColor: Color,
+    blobColors: List<Color>,
+    timePhases: List<State<Float>>,
+    pulse: Float,
+) {
+    drawRect(baseColor)
+
+    when (atmosphere) {
+        Atmosphere.GEMINI_ANIMATED -> {
+            renderGeminiStyle(w, h, timePhases, blobColors, pulse)
+        }
+        Atmosphere.NORDIC_AURORA -> {
+            renderAuroraStyle(w, h, timePhases, blobColors, pulse)
+        }
+        Atmosphere.OCEAN_DEPTHS -> {
+            renderOceanStyle(w, h, timePhases, blobColors, pulse)
+        }
+        else -> {
+            blobColors.forEachIndexed { index, color ->
+                if (index < timePhases.size) {
+                    val phase = timePhases[index].value
+
+                    val centerX = when (index % 4) {
+                        0 -> 0.3f; 1 -> 0.7f; 2 -> 0.4f; else -> 0.6f
                     }
+                    val centerY = when (index % 3) {
+                        0 -> 0.4f; 1 -> 0.6f; else -> 0.5f
+                    }
+                    val orbitRadius = 0.2f + (index * 0.05f)
+                    val blobRadiusScale = 0.8f + (index * 0.1f)
+
+                    val alphaScale = if (index > 2) 0.35f else 0.5f
+                    val finalColor = color.copy(alpha = alphaScale * pulse)
+
+                    drawMovingBlob(
+                        w, h,
+                        phase,
+                        centerX, centerY,
+                        orbitRadius,
+                        finalColor,
+                        blobRadiusScale,
+                        index
+                    )
                 }
             }
         }
-
-        // Music Visualizer Overlay — shown only when music is playing
-        if (config.isMusicPlaying) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val vizColor = Color.White
-
-                // Simulated bar heights driven by sine waves at different frequencies
-                val barCount = 32
-                val barWidth = (w / (barCount * 2f))
-                val maxBarHeight = h * 0.25f
-                val baseY = h - 4.dp.toPx()
-
-                for (i in 0 until barCount) {
-                    val t1 = Math.toRadians((vizPhase1 + i * 11.25))
-                    val t2 = Math.toRadians((vizPhase2 + i * 7.5))
-                    val t3 = Math.toRadians((vizPhase3 + i * 13.5))
-
-                    // Combine 3 sine waves per bar for organic motion
-                    val rawHeight = (
-                        sin(t1) * 0.5 +
-                        sin(t2) * 0.3 +
-                        sin(t3) * 0.2
-                    ).toFloat()
-                    val barHeight = maxBarHeight * ((rawHeight + 1f) / 2f * 0.8f + 0.2f) * vizPulse
-
-                    val xCenter = w * (i + 0.5f) / barCount
-                    val alpha = 0.12f + 0.18f * vizPulse
-
-                    // Draw the bar (bottom-anchored, rounded)
-                    drawRoundRect(
-                        color = vizColor.copy(alpha = alpha),
-                        topLeft = Offset(
-                            x = xCenter - barWidth / 2f,
-                            y = baseY - barHeight
-                        ),
-                        size = androidx.compose.ui.geometry.Size(
-                            width = barWidth,
-                            height = barHeight
-                        ),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
-                    )
-
-                    // Mirrored top bar (symmetric waveform)
-                    val topBarHeight = barHeight * 0.4f
-                    drawRoundRect(
-                        color = vizColor.copy(alpha = alpha * 0.5f),
-                        topLeft = Offset(
-                            x = xCenter - barWidth / 2f,
-                            y = 4.dp.toPx()
-                        ),
-                        size = androidx.compose.ui.geometry.Size(
-                            width = barWidth,
-                            height = topBarHeight
-                        ),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2f)
-                    )
-                }
-
-                // Glowing center ripple ring
-                val ringPhaseRad = Math.toRadians(vizPhase1.toDouble()).toFloat()
-                val ringRadius = (w * 0.15f) + (w * 0.05f * sin(ringPhaseRad))
-                drawCircle(
-                    color = vizColor.copy(alpha = 0.06f * vizPulse),
-                    radius = ringRadius,
-                    center = Offset(w / 2f, h / 2f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
-                )
-                drawCircle(
-                    color = vizColor.copy(alpha = 0.03f * vizPulse),
-                    radius = ringRadius * 1.6f,
-                    center = Offset(w / 2f, h / 2f),
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
-                )
-            }
-        }
-
-        content()
     }
 }
 
