@@ -135,6 +135,7 @@ private fun DiscoveryPager(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun RenderWidget(
     widgetId: String,
