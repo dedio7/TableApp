@@ -240,6 +240,17 @@ private fun RenderWidget(
                 ) { Text("↓", color = Color.White, fontSize = 20.sp) }
             }
         }
+        if (widgetId == "INSPIRATION" || widgetId == "DISCOVERY") {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(
+                        width = 1.dp,
+                        color = clockColor.copy(alpha = if (redNightMode) 0.52f else 0.30f),
+                        shape = RoundedCornerShape(14.dp),
+                    ),
+            )
+        }
     }
 }
 
