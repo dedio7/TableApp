@@ -419,7 +419,9 @@
         <p>Le preferenze e i dati in cache vengono salvati <strong>localmente sul dispositivo</strong>:</p>
         <ul>
             <li><strong>Impostazioni app:</strong> salvate tramite Android DataStore (preferenze widget, ultima città/coordinate meteo scelte, formati data e lingua).</li>
-            <li><strong>Cache offline:</strong> ultimo JSON meteo e citazione del giorno per funzionamento offline temporaneo.</li>
+            <li><strong>Foto locali:</strong> DailyPulse conserva localmente i riferimenti alle foto/cartelle scelti tramite Android Photo Picker o SAF. Le immagini non vengono caricate da DailyPulse su un server.</li>
+            <li><strong>Agenda:</strong> gli eventi sono letti e modificati tramite il Calendar Provider Android. DailyPulse non li invia nei propri servizi online; il provider di sistema può sincronizzarli secondo le impostazioni del dispositivo e dell'account calendario.</li>
+            <li><strong>Cache offline:</strong> ultimo JSON meteo e citazione del giorno per funzionamento offline temporaneo. Discovery conserva solo in memoria l’ultimo elemento visto durante la sessione; non ha una cache persistente dei contenuti.</li>
             <li><strong>Backup cloud escluso:</strong> tramite <code>backup_rules.xml</code> e <code>data_extraction_rules.xml</code>, la cartella DataStore e le SharedPreferences sono escluse dal backup cloud automatico e dal trasferimento dispositivo.</li>
         </ul>
     </section>
@@ -428,7 +430,9 @@
         <p>Preferences and cached data are stored <strong>locally on the device</strong>:</p>
         <ul>
             <li><strong>App settings:</strong> saved via Android DataStore (widget preferences, last selected weather city/coordinates, date format, and language).</li>
-            <li><strong>Offline cache:</strong> latest weather JSON and quote of the day for temporary offline display.</li>
+            <li><strong>Local photos:</strong> DailyPulse locally stores references to photos/folders selected with Android Photo Picker or SAF. DailyPulse does not upload photo content to a server.</li>
+            <li><strong>Calendar:</strong> events are read and edited through Android Calendar Provider. DailyPulse does not send them in its own online requests; the system provider may sync them according to device and calendar-account settings.</li>
+            <li><strong>Offline cache:</strong> latest weather JSON and quote of the day for temporary offline display. Discovery keeps its last shown item in memory for the current process only; it has no persistent content cache.</li>
             <li><strong>Cloud backup excluded:</strong> via <code>backup_rules.xml</code> and <code>data_extraction_rules.xml</code>, the DataStore directory and SharedPreferences are excluded from automatic cloud backup and device transfer.</li>
         </ul>
     </section>
@@ -442,6 +446,7 @@
             <li><strong>Feed RSS pubblici</strong> (ticker notizie e News Visive): richieste GET in sola lettura verso le testate selezionate (ANSA, Repubblica, Corriere, SkyTG24, Il Sole 24 Ore, La Stampa, Wired IT, HDBlog, Gazzetta, Quattroruote, TuttoSport, Le Scienze, BBC News, Reuters, Wired US, TechCrunch, The Verge, Nat Geo, Ars Technica, NY Times, The Guardian).</li>
             <li><strong>Wikipedia REST API</strong> (<code>*.wikipedia.org</code>): usata solo se il widget "Accadde Oggi" è attivo (invia mese/giorno e lingua).</li>
             <li><strong>iTunes RSS</strong> (<code>itunes.apple.com</code>): usato solo se il widget Discovery è attivo (invia storefront/paese).</li>
+            <li><strong>CoinGecko API</strong> (<code>api.coingecko.com</code>): usata solo con il widget Crypto attivo; la richiesta contiene gli identificativi delle monete selezionate e la valuta scelta. DailyPulse non invia portafogli o operazioni perché non offre funzioni di trading.</li>
             <li><strong>ZenQuotes &amp; MyMemory</strong> (<code>zenquotes.io</code>, <code>api.mymemory.translated.net</code>): usati solo se il widget Citazione del Giorno è attivo; MyMemory riceve il testo della citazione se è richiesta la traduzione in italiano.</li>
             <li><strong>LRCLIB</strong> (<code>lrclib.net</code>): usato solo se il widget Testi Spotify è attivo; invia nome artista e titolo della traccia in riproduzione per cercare i testi.</li>
             <li><strong>Stream Web Radio</strong> (<code>rr.fluid.stream</code>, <code>icecast.unitedradio.it</code>, <code>streamingv2.shoutcast.com</code>, <code>icestreaming.rai.it</code>): contattati solo quando l'utente avvia una stazione nel widget Web Radio.</li>
@@ -459,6 +464,7 @@
             <li><strong>Public RSS feeds</strong> (News Ticker and Visual News): read-only GET requests to selected publishers (ANSA, Repubblica, Corriere, SkyTG24, Il Sole 24 Ore, La Stampa, Wired IT, HDBlog, Gazzetta, Quattroruote, TuttoSport, Le Scienze, BBC News, Reuters, Wired US, TechCrunch, The Verge, Nat Geo, Ars Technica, NY Times, The Guardian).</li>
             <li><strong>Wikipedia REST API</strong> (<code>*.wikipedia.org</code>): used only when the "On This Day" widget is enabled (sends month/day and language).</li>
             <li><strong>iTunes RSS</strong> (<code>itunes.apple.com</code>): used only when the Discovery widget is enabled (sends storefront code).</li>
+            <li><strong>CoinGecko API</strong> (<code>api.coingecko.com</code>): used only when the Crypto widget is enabled; requests include selected coin identifiers and the chosen currency. DailyPulse does not send holdings or trades because it has no trading feature.</li>
             <li><strong>ZenQuotes &amp; MyMemory</strong> (<code>zenquotes.io</code>, <code>api.mymemory.translated.net</code>): used only when Daily Inspiration is enabled; MyMemory receives the quote text when Italian translation is requested.</li>
             <li><strong>LRCLIB</strong> (<code>lrclib.net</code>): used only when the Spotify Lyrics widget is enabled; sends artist name and track title to look up lyrics.</li>
             <li><strong>Web Radio streams</strong> (<code>rr.fluid.stream</code>, <code>icecast.unitedradio.it</code>, <code>streamingv2.shoutcast.com</code>, <code>icestreaming.rai.it</code>): contacted only when the user starts a station in the Web Radio widget.</li>
