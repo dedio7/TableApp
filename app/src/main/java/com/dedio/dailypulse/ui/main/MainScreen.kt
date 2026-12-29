@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -156,9 +157,45 @@ private fun RenderWidget(
     isReorderMode: Boolean,
     orderIndex: Int,
     orderCount: Int,
+    isLandscape: Boolean,
     onMoveWidget: (String, Int) -> Unit,
+    onPreviewMoveWidget: (String, Int) -> Unit,
+    onDragFinished: () -> Unit,
 ) {
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val dragThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .pointerInput(isReorderMode, widgetId, isLandscape, orderIndex) {
+                if (isReorderMode) {
+                    var accumulatedX = 0f
+                    var accumulatedY = 0f
+                    var moved = false
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { accumulatedX = 0f; accumulatedY = 0f; moved = false },
+                        onDragEnd = { if (moved) onDragFinished() },
+                        onDragCancel = { if (moved) onDragFinished() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        accumulatedX += dragAmount.x
+                        accumulatedY += dragAmount.y
+                        val horizontalWins = isLandscape && kotlin.math.abs(accumulatedX) > kotlin.math.abs(accumulatedY)
+                        val distance = if (horizontalWins) accumulatedX else accumulatedY
+                        if (kotlin.math.abs(distance) >= dragThresholdPx) {
+                            val direction = if (horizontalWins) {
+                                if (distance > 0) 1 else -1
+                            } else {
+                                val rowDirection = if (distance > 0) 1 else -1
+                                rowDirection * if (isLandscape) 2 else 1
+                            }
+                            onPreviewMoveWidget(widgetId, direction)
+                            moved = true
+                            if (horizontalWins) accumulatedX = 0f else accumulatedY = 0f
+                        }
+                    }
+                }
+            },
+    ) {
         when (widgetId) {
         "WORLD_CLOCK" -> WorldClockWidget(timeZones = worldClockCities, textColor = clockColor)
         "STATS" -> StatsWidget(textColor = clockColor)
@@ -478,6 +515,15 @@ fun MainScreen(
 
     var settingsOpen by remember { mutableStateOf(false) }
     var isDashboardEditing by remember { mutableStateOf(false) }
+    var dragPreviewOrder by remember(widgetOrder) { mutableStateOf(widgetOrder) }
+
+    fun moveWidgetPreview(id: String, direction: Int) {
+        dragPreviewOrder = AppSettings.moveEnabledWidgetInOrder(dragPreviewOrder, id, direction, enabledWidgetIds)
+    }
+
+    fun commitWidgetOrder() {
+        viewModel.setWidgetOrder(dragPreviewOrder)
+    }
     var newsRefreshTrigger by remember { mutableIntStateOf(0) }
 
     val gearRotation by animateFloatAsState(
@@ -731,7 +777,7 @@ fun MainScreen(
                                 verticalArrangement = Arrangement.spacedBy(widgetSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                widgetOrder.forEach { widgetId ->
+                                dragPreviewOrder.forEach { widgetId ->
                                     val enabled = when (widgetId) {
                                         "WORLD_CLOCK" -> worldClockEnabled
                                         "STATS" -> statsEnabled
@@ -768,11 +814,15 @@ fun MainScreen(
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
                                             isReorderMode = isDashboardEditing,
-                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
                                             orderCount = enabledWidgetIds.size,
+                                            isLandscape = !isPortrait,
                                             onMoveWidget = { id, direction ->
-                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                                moveWidgetPreview(id, direction)
+                                                commitWidgetOrder()
                                             },
+                                            onPreviewMoveWidget = ::moveWidgetPreview,
+                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -832,7 +882,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.height(if (isSmallHeight) 12.dp else 24.dp))
                         }
                         if (anyWidgetEnabled) {
-                            val activeWidgets = widgetOrder.filter { widgetId ->
+                            val activeWidgets = dragPreviewOrder.filter { widgetId ->
                                 when (widgetId) {
                                     "WORLD_CLOCK" -> worldClockEnabled
                                     "STATS" -> statsEnabled
@@ -887,11 +937,15 @@ fun MainScreen(
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
                                             isReorderMode = isDashboardEditing,
-                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
                                             orderCount = enabledWidgetIds.size,
+                                            isLandscape = !isPortrait,
                                             onMoveWidget = { id, direction ->
-                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                                moveWidgetPreview(id, direction)
+                                                commitWidgetOrder()
                                             },
+                                            onPreviewMoveWidget = ::moveWidgetPreview,
+                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -919,11 +973,15 @@ fun MainScreen(
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
                                             isReorderMode = isDashboardEditing,
-                                            orderIndex = widgetOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
+                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
                                             orderCount = enabledWidgetIds.size,
+                                            isLandscape = !isPortrait,
                                             onMoveWidget = { id, direction ->
-                                                viewModel.setWidgetOrder(AppSettings.moveEnabledWidgetInOrder(widgetOrder, id, direction, enabledWidgetIds))
+                                                moveWidgetPreview(id, direction)
+                                                commitWidgetOrder()
                                             },
+                                            onPreviewMoveWidget = ::moveWidgetPreview,
+                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }

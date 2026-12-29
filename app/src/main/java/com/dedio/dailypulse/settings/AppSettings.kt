@@ -177,17 +177,31 @@ class AppSettings(private val context: Context) {
             enabledIds: Set<String>,
             defaults: List<String> = DEFAULT_WIDGET_ORDER,
         ): List<String> {
-            val merged = mergeWidgetOrder(order.joinToString(","), defaults).toMutableList()
-            val from = merged.indexOf(widgetId)
-            if (from < 0 || widgetId !in enabledIds) return merged
-            val step = direction.coerceIn(-1, 1)
-            if (step == 0) return merged
-            val candidates = if (step < 0) (from - 1 downTo 0) else (from + 1..merged.lastIndex)
-            val target = candidates.firstOrNull { merged[it] in enabledIds } ?: return merged
-            val other = merged[target]
-            merged[target] = widgetId
-            merged[from] = other
-            return merged
+            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
+            val currentActive = merged.filter { it in enabledIds }
+            val from = currentActive.indexOf(widgetId)
+            if (from < 0) return merged
+            val to = (from + direction.coerceIn(-1, 1)).coerceIn(0, currentActive.lastIndex)
+            return moveEnabledWidgetToIndex(merged, widgetId, to, enabledIds, defaults)
+        }
+
+        /** Reorders enabled widgets in visual slots while leaving disabled IDs in their saved slots. */
+        fun moveEnabledWidgetToIndex(
+            order: List<String>,
+            widgetId: String,
+            targetActiveIndex: Int,
+            enabledIds: Set<String>,
+            defaults: List<String> = DEFAULT_WIDGET_ORDER,
+        ): List<String> {
+            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
+            val active = merged.filter { it in enabledIds }.toMutableList()
+            val from = active.indexOf(widgetId)
+            if (from < 0 || active.isEmpty()) return merged
+            val to = targetActiveIndex.coerceIn(0, active.lastIndex)
+            if (from == to) return merged
+            active.add(to, active.removeAt(from))
+            val activeIterator = active.iterator()
+            return merged.map { id -> if (id in enabledIds) activeIterator.next() else id }
         }
     }
 
