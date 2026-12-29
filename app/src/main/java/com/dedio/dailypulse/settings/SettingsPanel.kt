@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.background.AuroraMotion
 import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.clock.ClockType
 import com.dedio.dailypulse.news.TickerSpeed
@@ -90,11 +91,13 @@ fun SettingsPanel(
     photoValidationState: MainScreenViewModel.PhotoValidationState = MainScreenViewModel.PhotoValidationState.IDLE,
     onCancelPhotoValidation: () -> Unit = {},
     onClearLocalPhotos: () -> Unit = {},
+    onEditDashboard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings(context) }
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
+    var expandedSettingsSection by remember { mutableStateOf("scenes") }
 
     val clockType by appSettings.clockType.collectAsStateWithLifecycle(initialValue = "FLIP")
     val clockColor by appSettings.clockColor.collectAsStateWithLifecycle(initialValue = 0xFFE8E8E8L)
@@ -107,6 +110,7 @@ fun SettingsPanel(
     val appLanguage by appSettings.appLanguage.collectAsStateWithLifecycle(initialValue = "IT")
     val dateFormat by appSettings.dateFormat.collectAsStateWithLifecycle(initialValue = "IT")
     val atmosphereName by appSettings.atmosphereName.collectAsStateWithLifecycle(initialValue = "DEEP_SPACE")
+    val auroraMotionId by appSettings.auroraMotion.collectAsStateWithLifecycle(initialValue = "NORMAL")
     val appOrientation by appSettings.appOrientation.collectAsStateWithLifecycle(initialValue = "AUTO")
     
     val nightStart by appSettings.nightModeStart.collectAsStateWithLifecycle(initialValue = 22)
@@ -320,7 +324,12 @@ fun SettingsPanel(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // ─── 0. DASHBOARD SCENES ───
-                SettingGroup(title = strings.scenesSection) {
+                SettingGroup(
+                    title = strings.scenesSection,
+                    summary = sceneLabel(activeScene, strings),
+                    expanded = expandedSettingsSection == "scenes",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "scenes") "" else "scenes" },
+                ) {
                     val presets = listOf(
                         DashboardScene.MORNING,
                         DashboardScene.WORK,
@@ -389,61 +398,12 @@ fun SettingsPanel(
                 }
 
                 // ─── 1. GENERAL & SYSTEM ───
-                SettingGroup(title = strings.generalSystemSection) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AccentBlue.copy(alpha = 0.15f))
-                            .border(1.dp, AccentBlue.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .clickable { showAutostartGuide = true }
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = strings.autostartGuideButton.uppercase(), color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = strings.autostartLimitNote,
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SettingLabel(label = strings.autostartOnChargeSceneLabel, horizontalPadding = 0.dp)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val chargeChoices = listOf(
-                            "NONE" to strings.autostartChargeNone,
-                            DashboardScene.MORNING.id to strings.sceneMorning,
-                            DashboardScene.NIGHT.id to strings.sceneNight,
-                        )
-                        chargeChoices.forEach { (id, label) ->
-                            val isSelected = chargeDockScene == id
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
-                                    .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
-                                    .clickable { scope.launch { appSettings.setChargeDockScene(id) } }
-                                    .padding(6.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSelected) AccentBlue else TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            }
-                        }
-                    }
-
+                SettingGroup(
+                    title = strings.dataSection,
+                    summary = "$appLanguage • $dateFormat • $appOrientation",
+                    expanded = expandedSettingsSection == "data",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "data") "" else "data" },
+                ) {
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingLabel(label = strings.languageLabel, horizontalPadding = 0.dp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -479,7 +439,12 @@ fun SettingsPanel(
                 }
 
                 // ─── 2. CLOCK & APPEARANCE ───
-                SettingGroup(title = strings.clockAppearanceSection) {
+                SettingGroup(
+                    title = strings.clockAppearanceSection,
+                    summary = "${clockType.lowercase().replaceFirstChar(Char::uppercase)} • ${Atmosphere.fromId(atmosphereName).displayName}",
+                    expanded = expandedSettingsSection == "appearance",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "appearance") "" else "appearance" },
+                ) {
                     SettingLabel(label = strings.clockTypeLabel, horizontalPadding = 0.dp)
                     ClockTypeSelector(selected = clockType, onSelect = { scope.launch { appSettings.setClockType(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     
@@ -491,29 +456,54 @@ fun SettingsPanel(
                     SettingSwitch(label = strings.neonModeLabel, checked = neonModeEnabled, onCheckedChange = { scope.launch { appSettings.setNeonModeEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     SettingSwitch(label = strings.showSecondsLabel, checked = showSeconds, onCheckedChange = { scope.launch { appSettings.setShowSeconds(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
 
-                    if (clockType == "BINARY") {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = DividerColor.copy(alpha = 0.5f), thickness = 0.5.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = strings.binarySettingsLabel.uppercase(), color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    SettingLabel(label = strings.backgroundSection, horizontalPadding = 0.dp)
+                    AtmosphereGallery(selected = atmosphereName, onSelect = { scope.launch { appSettings.setAtmosphereName(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    if (atmosphereName == Atmosphere.AURORA.name) {
+                        Text(
+                            text = strings.auroraDescription,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        SettingLabel(label = strings.auroraMotionLabel, horizontalPadding = 0.dp)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("BINARY" to (if(appLanguage == "IT") "Binario" else "Binary"), "BCD" to "BCD").forEach { (code, label) ->
-                                val isSelected = binaryMode == code
-                                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { scope.launch { appSettings.setBinaryClockMode(code) } }.padding(8.dp), contentAlignment = Alignment.Center) {
-                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                            listOf(
+                                AuroraMotion.CALM to strings.auroraCalm,
+                                AuroraMotion.NORMAL to strings.auroraNormal,
+                                AuroraMotion.OFF to strings.auroraOff,
+                            ).forEach { (motion, label) ->
+                                val selected = AuroraMotion.fromId(auroraMotionId) == motion
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (selected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                appSettings.setAuroraMotion(motion.id)
+                                                appSettings.markCustomized()
+                                            }
+                                        }
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, color = if (selected) AccentBlue else TextPrimary, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                                 }
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-                    SettingLabel(label = strings.backgroundSection, horizontalPadding = 0.dp)
-                    AtmosphereGallery(selected = atmosphereName, onSelect = { scope.launch { appSettings.setAtmosphereName(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                 }
 
                 // ─── 2B. LOCAL PHOTO SLIDESHOW ───
-                SettingGroup(title = strings.localPhotosSection) {
+                SettingGroup(
+                    title = strings.localPhotosSection,
+                    summary = strings.photoCountsLabel.format(photoStatus.selectedCount, photoStatus.validCount, photoStatus.revokedCount),
+                    expanded = expandedSettingsSection == "photos",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "photos") "" else "photos" },
+                ) {
                     SettingSwitch(
                         label = strings.photoSlideshowEnabledLabel,
                         checked = photoSlideshowEnabled,
@@ -680,11 +670,15 @@ fun SettingsPanel(
                 }
 
                 // ─── 3. WIDGETS & FEATURES ───
-                SettingGroup(title = strings.widgetsFeaturesSection) {
+                SettingGroup(
+                    title = strings.dashboardSection,
+                    summary = strings.dashboardEditHint,
+                    expanded = expandedSettingsSection == "dashboard",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "dashboard") "" else "dashboard" },
+                ) {
                     SettingLabel(label = if(appLanguage == "IT") "GESTIONE WIDGET" else "WIDGET MANAGEMENT", horizontalPadding = 0.dp)
                     WidgetManagerList(
                         currentOrder = widgetOrder,
-                        onOrderChange = { scope.launch { appSettings.setWidgetOrder(it); appSettings.markCustomized() } },
                         onToggle = { id, enabled ->
                             scope.launch {
                                 appSettings.markCustomized()
@@ -724,7 +718,21 @@ fun SettingsPanel(
                         ),
                         appLanguage = appLanguage
                     )
+                    Button(
+                        onClick = onEditDashboard,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(strings.reorderWidgetsLabel)
+                    }
+                }
 
+                SettingGroup(
+                    title = strings.contentSection,
+                    summary = "${strings.newsSection}: ${if (newsEnabled) strings.onLabel else strings.offLabel} • ${strings.cryptoSection}: ${if (cryptoEnabled) strings.onLabel else strings.offLabel}",
+                    expanded = expandedSettingsSection == "content",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "content") "" else "content" },
+                ) {
                     if (cryptoEnabled) {
                         Spacer(modifier = Modifier.height(16.dp))
                         SettingLabel(label = if(appLanguage == "IT") "IMPOSTAZIONI CRYPTO" else "CRYPTO SETTINGS", horizontalPadding = 0.dp)
@@ -984,7 +992,16 @@ fun SettingsPanel(
                 }
 
                 // ─── 4. DISPLAY OPTIONS ───
-                SettingGroup(title = strings.displayOptionsSection) {
+                SettingGroup(
+                    title = strings.screenSection,
+                    summary = when {
+                        redNightModeEnabled -> strings.redNightModeLabel
+                        powerSaverEnabled -> strings.powerSaverLabel
+                        else -> strings.displayDensityLabel + ": " + displayDensityRaw.lowercase()
+                    },
+                    expanded = expandedSettingsSection == "screen",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "screen") "" else "screen" },
+                ) {
                     SettingLabel(label = strings.displayDensityLabel, horizontalPadding = 0.dp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -1119,14 +1136,91 @@ fun SettingsPanel(
                     SettingSwitch(label = strings.sunriseModeLabel, checked = sunriseModeEnabled, onCheckedChange = { scope.launch { appSettings.setSunriseModeEnabled(it) } }, horizontalPadding = 0.dp)
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = versionLabel,
-                    color = TextSecondary.copy(alpha = 0.5f),
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SettingGroup(
+                    title = strings.advancedSection,
+                    summary = strings.autostartSection,
+                    expanded = expandedSettingsSection == "advanced",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "advanced") "" else "advanced" },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentBlue.copy(alpha = 0.15f))
+                            .border(1.dp, AccentBlue.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .clickable { showAutostartGuide = true }
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = strings.autostartGuideButton.uppercase(), color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = strings.autostartLimitNote,
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingLabel(label = strings.autostartOnChargeSceneLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val chargeChoices = listOf(
+                            "NONE" to strings.autostartChargeNone,
+                            DashboardScene.MORNING.id to strings.sceneMorning,
+                            DashboardScene.NIGHT.id to strings.sceneNight,
+                        )
+                        chargeChoices.forEach { (id, label) ->
+                            val isSelected = chargeDockScene == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable { scope.launch { appSettings.setChargeDockScene(id) } }
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) AccentBlue else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+
+                    if (clockType == "BINARY") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = DividerColor.copy(alpha = 0.5f), thickness = 0.5.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = strings.binarySettingsLabel.uppercase(), color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("BINARY" to (if(appLanguage == "IT") "Binario" else "Binary"), "BCD" to "BCD").forEach { (code, label) ->
+                                val isSelected = binaryMode == code
+                                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { scope.launch { appSettings.setBinaryClockMode(code) } }.padding(8.dp), contentAlignment = Alignment.Center) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = versionLabel,
+                        color = TextSecondary.copy(alpha = 0.5f),
+                        fontSize = 10.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(32.dp))
             }
         }
@@ -1174,7 +1268,6 @@ fun SettingsPanel(
 @Composable
 private fun WidgetManagerList(
     currentOrder: List<String>,
-    onOrderChange: (List<String>) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     states: Map<String, Boolean>,
     appLanguage: String
@@ -1201,7 +1294,7 @@ private fun WidgetManagerList(
             .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        currentOrder.forEachIndexed { index, id ->
+        currentOrder.forEach { id ->
             val isEnabled = states[id] ?: false
             
             Row(
@@ -1235,60 +1328,49 @@ private fun WidgetManagerList(
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
                 
-                // 3. Reorder Arrows
-                Row {
-                    if (index > 0) {
-                        IconButton(
-                            modifier = Modifier.size(28.dp),
-                            onClick = {
-                                val newList = currentOrder.toMutableList()
-                                val item = newList.removeAt(index)
-                                newList.add(index - 1, item)
-                                onOrderChange(newList)
-                            }
-                        ) {
-                            Text("▲", color = if (isEnabled) AccentBlue else TextSecondary.copy(alpha = 0.3f), fontSize = 12.sp)
-                        }
-                    }
-                    if (index < (currentOrder.size - 1)) {
-                        IconButton(
-                            modifier = Modifier.size(28.dp),
-                            onClick = {
-                                val newList = currentOrder.toMutableList()
-                                val item = newList.removeAt(index)
-                                newList.add(index + 1, item)
-                                onOrderChange(newList)
-                            }
-                        ) {
-                            Text("▼", color = if (isEnabled) AccentBlue else TextSecondary.copy(alpha = 0.3f), fontSize = 12.sp)
-                        }
-                    }
-                }
+
             }
         }
     }
 }
 
 @Composable
-private fun SettingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingGroup(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceBg.copy(alpha = 0.4f))
             .border(1.dp, DividerColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = title.uppercase(),
-            color = AccentBlue,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        content()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = AccentBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (summary.isNotBlank()) {
+                    Text(summary, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            Text(if (expanded) "⌃" else "⌄", color = AccentBlue, fontSize = 20.sp)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(content = content)
+        }
     }
 }
 
