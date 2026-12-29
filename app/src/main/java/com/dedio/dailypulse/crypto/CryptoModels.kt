@@ -2,7 +2,8 @@ package com.dedio.dailypulse.crypto
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import org.json.JSONObject
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.util.Locale
 
 enum class CryptoCurrency(val code: String, val symbol: String) {
@@ -75,21 +76,21 @@ object CryptoLogic {
     ): List<CryptoQuote>? {
         if (jsonString.isBlank() || coins.isEmpty()) return null
         return try {
-            val root = JSONObject(jsonString)
-            if (root.has("status") && root.optJSONObject("status")?.has("error_code") == true) {
-                return null
+            val element = json.parseToJsonElement(jsonString) as? JsonObject ?: return null
+            if (element.containsKey("status") && element["status"] is JsonObject) {
+                val statusObj = element["status"] as JsonObject
+                if (statusObj.containsKey("error_code")) return null
             }
             val currencyKey = currency.code
             val changeKey = "${currency.code}_24h_change"
             val quotes = mutableListOf<CryptoQuote>()
             coins.forEach { coin ->
-                val obj = root.optJSONObject(coin.coingeckoId) ?: return@forEach
-                if (!obj.has(currencyKey) || obj.isNull(currencyKey)) return@forEach
-                val price = obj.optDouble(currencyKey, Double.NaN)
-                if (price.isNaN() || price <= 0.0) return@forEach
-                val change = if (obj.has(changeKey) && !obj.isNull(changeKey)) {
-                    obj.optDouble(changeKey, Double.NaN).takeUnless { it.isNaN() }
-                } else null
+                val coinObj = element[coin.coingeckoId] as? JsonObject ?: return@forEach
+                val priceElement = coinObj[currencyKey] ?: return@forEach
+                val price = priceElement.jsonPrimitive.content.toDoubleOrNull() ?: return@forEach
+                if (price <= 0.0) return@forEach
+                val changeElement = coinObj[changeKey]
+                val change = changeElement?.jsonPrimitive?.content?.toDoubleOrNull()
                 quotes.add(
                     CryptoQuote(
                         symbol = coin.symbol,
