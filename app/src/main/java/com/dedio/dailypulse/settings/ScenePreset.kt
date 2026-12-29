@@ -79,6 +79,7 @@ data class CustomDashboardSnapshot(
     val showSeconds: Boolean = true,
     val atmosphereName: String = Atmosphere.DEEP_SPACE.name,
     val newsEnabled: Boolean = true,
+    val newsTickerSpeed: String = "NORMAL",
     val widgetOrder: List<String> = AppSettings.DEFAULT_WIDGET_ORDER,
     val enabledWidgets: Map<String, Boolean> = emptyMap(),
     val displayDensity: String = DisplayDensity.COMFORTABLE.id,
@@ -87,6 +88,7 @@ data class CustomDashboardSnapshot(
     val redNightModeEnabled: Boolean = false,
     val powerSaverEnabled: Boolean = false,
     val keepAwakeMode: String = KeepAwakeMode.OFF.id,
+    val photoSlideshowEnabled: Boolean = false,
 )
 
 object ScenePresets {

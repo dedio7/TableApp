@@ -12,6 +12,18 @@ data class NewsItem(
     val link: String
 )
 
+enum class TickerSpeed(val id: String, val pxPerSecond: Float) {
+    SLOW("SLOW", 35f),
+    NORMAL("NORMAL", 55f),
+    FAST("FAST", 85f);
+
+    companion object {
+        fun fromId(id: String?): TickerSpeed {
+            return entries.firstOrNull { it.id == id } ?: NORMAL
+        }
+    }
+}
+
 object NewsCacheCodec {
     private val json = Json { ignoreUnknownKeys = true }
 

@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.dedio.dailypulse.crypto.CryptoCurrency
+import com.dedio.dailypulse.crypto.CryptoLogic
+import com.dedio.dailypulse.news.TickerSpeed
+import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -102,8 +106,26 @@ class AppSettings(private val context: Context) {
         val LAST_VISUAL_NEWS_JSON = stringPreferencesKey("last_visual_news_json")
         val LAST_VISUAL_NEWS_UPDATED_AT = longPreferencesKey("last_visual_news_updated_at")
 
+        // Wave Fase B: Ticker Speed, Local Photo Slideshow, Real Crypto
+        val NEWS_TICKER_SPEED = stringPreferencesKey("news_ticker_speed")
+
+        val PHOTO_SLIDESHOW_ENABLED = booleanPreferencesKey("photo_slideshow_enabled")
+        val PHOTO_URIS_JSON = stringPreferencesKey("photo_uris_json")
+        val PHOTO_TREE_URI = stringPreferencesKey("photo_tree_uri")
+        val PHOTO_INTERVAL_SECONDS = intPreferencesKey("photo_interval_seconds")
+        val PHOTO_KEN_BURNS_ENABLED = booleanPreferencesKey("photo_ken_burns_enabled")
+
+        val CRYPTO_ENABLED = booleanPreferencesKey("crypto_enabled")
+        val CRYPTO_COINS = stringSetPreferencesKey("crypto_coins")
+        val CRYPTO_CURRENCY = stringPreferencesKey("crypto_currency")
+        val CRYPTO_SHOW_24H_CHANGE = booleanPreferencesKey("crypto_show_24h_change")
+        val CRYPTO_REFRESH_MINUTES = intPreferencesKey("crypto_refresh_minutes")
+        val LAST_CRYPTO_JSON = stringPreferencesKey("last_crypto_json")
+        val LAST_CRYPTO_UPDATED_AT = longPreferencesKey("last_crypto_updated_at")
+        val LAST_CRYPTO_QUERY_KEY = stringPreferencesKey("last_crypto_query_key")
+
         val DEFAULT_WIDGET_ORDER: List<String> = listOf(
-            "WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "MEDIA", "TIMER",
+            "WORLD_CLOCK", "STATS", "WEATHER", "CALENDAR", "CRYPTO", "MEDIA", "TIMER",
             "INSPIRATION", "DISCOVERY", "ON_THIS_DAY", "VISUAL_NEWS",
             "COUNTDOWN", "RADIO", "LYRICS"
         )
@@ -375,6 +397,9 @@ class AppSettings(private val context: Context) {
             prefs[RED_NIGHT_MODE_ENABLED] = spec.redNightMode
             prefs[NIGHT_SHIFT_ENABLED] = spec.nightShiftEnabled
             prefs[SHOW_SECONDS] = spec.showSeconds
+            if (spec.redNightMode) {
+                prefs[PHOTO_SLIDESHOW_ENABLED] = false
+            }
             prefs[ACTIVE_SCENE] = scene.id
         }
     }
@@ -388,6 +413,7 @@ class AppSettings(private val context: Context) {
                 prefs[SHOW_SECONDS] = snapshot.showSeconds
                 prefs[ATMOSPHERE_NAME] = snapshot.atmosphereName
                 prefs[NEWS_ENABLED] = snapshot.newsEnabled
+                prefs[NEWS_TICKER_SPEED] = snapshot.newsTickerSpeed
                 prefs[WIDGET_ORDER] = mergeWidgetOrder(snapshot.widgetOrder.joinToString(",")).joinToString(",")
                 applyWidgetStates(prefs) { id -> snapshot.enabledWidgets[id] ?: false }
                 prefs[DISPLAY_DENSITY] = snapshot.displayDensity
@@ -396,6 +422,7 @@ class AppSettings(private val context: Context) {
                 prefs[RED_NIGHT_MODE_ENABLED] = snapshot.redNightModeEnabled
                 prefs[POWER_SAVER_ENABLED] = snapshot.powerSaverEnabled
                 prefs[KEEP_AWAKE_MODE] = snapshot.keepAwakeMode
+                prefs[PHOTO_SLIDESHOW_ENABLED] = snapshot.photoSlideshowEnabled
             }
             prefs[ACTIVE_SCENE] = DashboardScene.CUSTOM.id
         }
@@ -406,12 +433,94 @@ class AppSettings(private val context: Context) {
         return !raw.isNullOrBlank()
     }
 
+    // ─── News Ticker Speed ───
+    val newsTickerSpeed: Flow<String> = context.dataStore.data.map { it[NEWS_TICKER_SPEED] ?: TickerSpeed.NORMAL.id }
+    suspend fun setNewsTickerSpeed(speedId: String) {
+        context.dataStore.edit { it[NEWS_TICKER_SPEED] = TickerSpeed.fromId(speedId).id }
+    }
+
+    // ─── Local Photo Slideshow ───
+    val photoSlideshowEnabled: Flow<Boolean> = context.dataStore.data.map { it[PHOTO_SLIDESHOW_ENABLED] ?: false }
+    suspend fun setPhotoSlideshowEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PHOTO_SLIDESHOW_ENABLED] = enabled }
+    }
+
+    val photoUris: Flow<List<String>> = context.dataStore.data.map { PhotoSlideshowLogic.decodeUris(it[PHOTO_URIS_JSON]) }
+    suspend fun setPhotoUris(uris: List<String>) {
+        context.dataStore.edit { it[PHOTO_URIS_JSON] = PhotoSlideshowLogic.encodeUris(uris) }
+    }
+
+    val photoTreeUri: Flow<String?> = context.dataStore.data.map { it[PHOTO_TREE_URI] }
+    suspend fun setPhotoTreeUri(treeUri: String?) {
+        context.dataStore.edit {
+            if (treeUri.isNullOrBlank()) it.remove(PHOTO_TREE_URI) else it[PHOTO_TREE_URI] = treeUri
+        }
+    }
+
+    suspend fun clearLocalPhotos() {
+        context.dataStore.edit {
+            it.remove(PHOTO_URIS_JSON)
+            it.remove(PHOTO_TREE_URI)
+            it[PHOTO_SLIDESHOW_ENABLED] = false
+        }
+    }
+
+    val photoIntervalSeconds: Flow<Int> = context.dataStore.data.map {
+        PhotoSlideshowLogic.clampIntervalSeconds(it[PHOTO_INTERVAL_SECONDS] ?: PhotoSlideshowLogic.DEFAULT_INTERVAL_SECONDS)
+    }
+    suspend fun setPhotoIntervalSeconds(seconds: Int) {
+        context.dataStore.edit { it[PHOTO_INTERVAL_SECONDS] = PhotoSlideshowLogic.clampIntervalSeconds(seconds) }
+    }
+
+    val photoKenBurnsEnabled: Flow<Boolean> = context.dataStore.data.map { it[PHOTO_KEN_BURNS_ENABLED] ?: true }
+    suspend fun setPhotoKenBurnsEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[PHOTO_KEN_BURNS_ENABLED] = enabled }
+    }
+
+    // ─── Real Crypto Widget ───
+    val cryptoEnabled: Flow<Boolean> = context.dataStore.data.map { it[CRYPTO_ENABLED] ?: false }
+    suspend fun setCryptoEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[CRYPTO_ENABLED] = enabled }
+    }
+
+    val cryptoCoins: Flow<Set<String>> = context.dataStore.data.map { it[CRYPTO_COINS] ?: CryptoLogic.DEFAULT_COINS }
+    suspend fun setCryptoCoins(coins: Set<String>) {
+        context.dataStore.edit { it[CRYPTO_COINS] = coins }
+    }
+
+    val cryptoCurrency: Flow<String> = context.dataStore.data.map { it[CRYPTO_CURRENCY] ?: CryptoCurrency.EUR.name }
+    suspend fun setCryptoCurrency(currency: String) {
+        context.dataStore.edit { it[CRYPTO_CURRENCY] = CryptoCurrency.fromCode(currency).name }
+    }
+
+    val cryptoShow24hChange: Flow<Boolean> = context.dataStore.data.map { it[CRYPTO_SHOW_24H_CHANGE] ?: true }
+    suspend fun setCryptoShow24hChange(show: Boolean) {
+        context.dataStore.edit { it[CRYPTO_SHOW_24H_CHANGE] = show }
+    }
+
+    val cryptoRefreshMinutes: Flow<Int> = context.dataStore.data.map { (it[CRYPTO_REFRESH_MINUTES] ?: 15).coerceIn(5, 60) }
+    suspend fun setCryptoRefreshMinutes(minutes: Int) {
+        context.dataStore.edit { it[CRYPTO_REFRESH_MINUTES] = minutes.coerceIn(5, 60) }
+    }
+
+    val lastCryptoJson: Flow<String?> = context.dataStore.data.map { it[LAST_CRYPTO_JSON] }
+    val lastCryptoUpdatedAt: Flow<Long> = context.dataStore.data.map { it[LAST_CRYPTO_UPDATED_AT] ?: 0L }
+    val lastCryptoQueryKey: Flow<String?> = context.dataStore.data.map { it[LAST_CRYPTO_QUERY_KEY] }
+    suspend fun setCryptoCache(json: String, updatedAtMs: Long, queryKey: String) {
+        context.dataStore.edit {
+            it[LAST_CRYPTO_JSON] = json
+            it[LAST_CRYPTO_UPDATED_AT] = updatedAtMs
+            it[LAST_CRYPTO_QUERY_KEY] = queryKey
+        }
+    }
+
     private fun snapshotFromPreferences(prefs: Preferences): CustomDashboardSnapshot {
         val enabledMap = mapOf(
             "WORLD_CLOCK" to (prefs[WORLD_CLOCK_ENABLED] ?: false),
             "STATS" to (prefs[STATS_ENABLED] ?: false),
             "WEATHER" to (prefs[WEATHER_ENABLED] ?: true),
             "CALENDAR" to (prefs[CALENDAR_ENABLED] ?: true),
+            "CRYPTO" to (prefs[CRYPTO_ENABLED] ?: false),
             "MEDIA" to (prefs[MEDIA_ENABLED] ?: true),
             "TIMER" to (prefs[TIMER_ENABLED] ?: true),
             "INSPIRATION" to (prefs[INSPIRATION_ENABLED] ?: false),
@@ -428,6 +537,7 @@ class AppSettings(private val context: Context) {
             showSeconds = prefs[SHOW_SECONDS] ?: true,
             atmosphereName = prefs[ATMOSPHERE_NAME] ?: "DEEP_SPACE",
             newsEnabled = prefs[NEWS_ENABLED] ?: true,
+            newsTickerSpeed = prefs[NEWS_TICKER_SPEED] ?: TickerSpeed.NORMAL.id,
             widgetOrder = mergeWidgetOrder(prefs[WIDGET_ORDER]),
             enabledWidgets = enabledMap,
             displayDensity = prefs[DISPLAY_DENSITY] ?: DisplayDensity.COMFORTABLE.id,
@@ -436,6 +546,7 @@ class AppSettings(private val context: Context) {
             redNightModeEnabled = prefs[RED_NIGHT_MODE_ENABLED] ?: false,
             powerSaverEnabled = prefs[POWER_SAVER_ENABLED] ?: false,
             keepAwakeMode = prefs[KEEP_AWAKE_MODE] ?: KeepAwakeMode.OFF.id,
+            photoSlideshowEnabled = prefs[PHOTO_SLIDESHOW_ENABLED] ?: false,
         )
     }
 
@@ -444,6 +555,7 @@ class AppSettings(private val context: Context) {
         prefs[STATS_ENABLED] = enabledFor("STATS")
         prefs[WEATHER_ENABLED] = enabledFor("WEATHER")
         prefs[CALENDAR_ENABLED] = enabledFor("CALENDAR")
+        prefs[CRYPTO_ENABLED] = enabledFor("CRYPTO")
         prefs[MEDIA_ENABLED] = enabledFor("MEDIA")
         prefs[TIMER_ENABLED] = enabledFor("TIMER")
         prefs[INSPIRATION_ENABLED] = enabledFor("INSPIRATION")

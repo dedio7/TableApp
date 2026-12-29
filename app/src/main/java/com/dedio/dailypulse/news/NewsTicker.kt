@@ -68,6 +68,8 @@ fun NewsTicker(
     enabledSources: Set<String> = emptySet(),
     language: String = "IT",
     powerSaver: Boolean = false,
+    redNightMode: Boolean = false,
+    tickerSpeed: TickerSpeed = TickerSpeed.NORMAL,
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings(context) }
@@ -236,7 +238,7 @@ fun NewsTicker(
                         )
                     }
 
-                    powerSaver -> {
+                    powerSaver || redNightMode -> {
                         CalmPagedHeadline(
                             newsItems = newsItems,
                             accentColor = accentColor,
@@ -250,6 +252,7 @@ fun NewsTicker(
                             accentColor = accentColor,
                             textColor = textColor,
                             separatorColor = separatorColor,
+                            tickerSpeed = tickerSpeed,
                         )
                     }
                 }
@@ -338,6 +341,7 @@ private fun ScrollingNewsCanvas(
     accentColor: Color,
     textColor: Color,
     separatorColor: Color,
+    tickerSpeed: TickerSpeed = TickerSpeed.NORMAL,
 ) {
     val tickerText: AnnotatedString = remember(newsItems, textColor) {
         if (newsItems.isEmpty()) AnnotatedString("") else buildTickerText(newsItems, accentColor, textColor, separatorColor)
@@ -352,8 +356,13 @@ private fun ScrollingNewsCanvas(
     }
 
     val textWidthPx = textLayoutResult?.size?.width?.toFloat() ?: 0f
-    val totalScrollDistance = remember(textWidthPx) { if (textWidthPx > 0f) textWidthPx + 2000f else 4000f }
-    val durationMs = remember(totalScrollDistance) { ((totalScrollDistance / 12f) * 1000f).toInt().coerceAtLeast(10000) }
+    val gapPx = with(density) { 120.dp.toPx() }
+    val cycleDistance = remember(textWidthPx, gapPx) {
+        if (textWidthPx > 0f) textWidthPx + gapPx else 2000f
+    }
+    val durationMs = remember(cycleDistance, tickerSpeed) {
+        ((cycleDistance / tickerSpeed.pxPerSecond) * 1000f).toInt().coerceAtLeast(4000)
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "newsTicker")
     val offsetX: State<Float> = infiniteTransition.animateFloat(
@@ -368,9 +377,9 @@ private fun ScrollingNewsCanvas(
             val canvasWidth = size.width
             val yCenter = size.height / 2f
             val textHeight = textLayoutResult.size.height.toFloat()
-            val scrollX = canvasWidth + offsetX.value * totalScrollDistance
+            val scrollX = canvasWidth + offsetX.value * cycleDistance
             drawText(textLayoutResult = textLayoutResult, topLeft = Offset(scrollX, yCenter - textHeight / 2f))
-            val secondX = scrollX + textWidthPx + with(density) { 120.dp.toPx() }
+            val secondX = scrollX + cycleDistance
             if (secondX < canvasWidth + textWidthPx) {
                 drawText(textLayoutResult = textLayoutResult, topLeft = Offset(secondX, yCenter - textHeight / 2f))
             }

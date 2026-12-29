@@ -144,6 +144,9 @@ data class Strings(
     val agendaGrantReadPermission: String,
     val agendaWritePermissionExplanation: String,
     val calendarPanelTitle: String,
+    val cryptoSelectCoinsHint: String,
+    val cryptoRateLimited: String,
+    val cryptoOfflineNoCache: String,
 )
 
 val ItalianStrings = Strings(
@@ -285,6 +288,9 @@ val ItalianStrings = Strings(
     agendaGrantReadPermission = "Consenti lettura agenda",
     agendaWritePermissionExplanation = "Per creare o modificare eventi è necessario il permesso di scrittura calendario.",
     calendarPanelTitle = "Agenda",
+    cryptoSelectCoinsHint = "Seleziona almeno una criptovaluta nelle impostazioni",
+    cryptoRateLimited = "Limite richieste CoinGecko (429). Mostro dati in cache se disponibili.",
+    cryptoOfflineNoCache = "Offline - Nessun dato in cache disponibile",
 )
 
 val EnglishStrings = Strings(
@@ -426,6 +432,9 @@ val EnglishStrings = Strings(
     agendaGrantReadPermission = "Allow agenda read access",
     agendaWritePermissionExplanation = "Calendar write permission is required to create or edit events.",
     calendarPanelTitle = "Calendar",
+    cryptoSelectCoinsHint = "Select at least one cryptocurrency in settings",
+    cryptoRateLimited = "CoinGecko rate limit (429). Showing cached data if available.",
+    cryptoOfflineNoCache = "Offline - No cached data available",
 )
 
 val LocalStrings = staticCompositionLocalOf { ItalianStrings }
