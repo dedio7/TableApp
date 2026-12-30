@@ -11,17 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dedio.dailypulse.background.AmbientBackground
@@ -154,48 +149,8 @@ private fun RenderWidget(
     density: DisplayDensity,
     lastInteraction: () -> Unit,
     strings: Strings,
-    isReorderMode: Boolean,
-    orderIndex: Int,
-    orderCount: Int,
-    isLandscape: Boolean,
-    onMoveWidget: (String, Int) -> Unit,
-    onPreviewMoveWidget: (String, Int) -> Unit,
-    onDragFinished: () -> Unit,
 ) {
-    val dragThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(isReorderMode, widgetId, isLandscape, orderIndex) {
-                if (isReorderMode) {
-                    var accumulatedX = 0f
-                    var accumulatedY = 0f
-                    var moved = false
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { accumulatedX = 0f; accumulatedY = 0f; moved = false },
-                        onDragEnd = { if (moved) onDragFinished() },
-                        onDragCancel = { if (moved) onDragFinished() },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        accumulatedX += dragAmount.x
-                        accumulatedY += dragAmount.y
-                        val horizontalWins = isLandscape && kotlin.math.abs(accumulatedX) > kotlin.math.abs(accumulatedY)
-                        val distance = if (horizontalWins) accumulatedX else accumulatedY
-                        if (kotlin.math.abs(distance) >= dragThresholdPx) {
-                            val direction = if (horizontalWins) {
-                                if (distance > 0) 1 else -1
-                            } else {
-                                val rowDirection = if (distance > 0) 1 else -1
-                                rowDirection * if (isLandscape) 2 else 1
-                            }
-                            onPreviewMoveWidget(widgetId, direction)
-                            moved = true
-                            if (horizontalWins) accumulatedX = 0f else accumulatedY = 0f
-                        }
-                    }
-                }
-            },
-    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
         when (widgetId) {
         "WORLD_CLOCK" -> WorldClockWidget(timeZones = worldClockCities, textColor = clockColor)
         "STATS" -> StatsWidget(textColor = clockColor)
@@ -236,56 +191,6 @@ private fun RenderWidget(
             redNightMode = redNightMode,
             density = density,
         )
-        }
-        if (isReorderMode) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.Black.copy(alpha = 0.30f))
-                    .border(2.dp, Color(0xFFB388FF).copy(alpha = 0.75f), RoundedCornerShape(14.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-            )
-            Row(
-                modifier = Modifier.align(Alignment.TopStart).zIndex(1f)
-                    .padding(6.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xEE101626)).border(1.dp, Color(0xFFB388FF), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("⠿  ${strings.dashboardEditHint}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .zIndex(1f)
-                    .clip(RoundedCornerShape(bottomStart = 12.dp))
-                    .background(Color(0xEE101626))
-                    .border(1.dp, Color(0xFFB388FF), RoundedCornerShape(bottomStart = 12.dp))
-                    .padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = strings.dashboardPositionLabel.format(orderIndex + 1, orderCount),
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                IconButton(
-                    onClick = { onMoveWidget(widgetId, -1) },
-                    enabled = orderIndex > 0,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveUpLabel },
-                ) { Text("↑", color = Color.White, fontSize = 20.sp) }
-                IconButton(
-                    onClick = { onMoveWidget(widgetId, 1) },
-                    enabled = orderIndex < orderCount - 1,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveDownLabel },
-                ) { Text("↓", color = Color.White, fontSize = 20.sp) }
-            }
         }
         if (widgetId == "INSPIRATION" || widgetId == "DISCOVERY") {
             Box(
@@ -529,16 +434,8 @@ fun MainScreen(
     val effectiveNeon = neonModeEnabled && !effectiveRedNightMode && !powerSaverEnabled
 
     var settingsOpen by remember { mutableStateOf(false) }
-    var isDashboardEditing by remember { mutableStateOf(false) }
-    var dragPreviewOrder by remember(widgetOrder) { mutableStateOf(widgetOrder) }
-
-    fun moveWidgetPreview(id: String, direction: Int) {
-        dragPreviewOrder = AppSettings.moveEnabledWidgetInOrder(dragPreviewOrder, id, direction, enabledWidgetIds)
-    }
-
-    fun commitWidgetOrder() {
-        viewModel.setWidgetOrder(dragPreviewOrder)
-    }
+    var reorderScreenOpen by remember { mutableStateOf(false) }
+    var reorderSessionOrder by remember(widgetOrder) { mutableStateOf(widgetOrder) }
     var newsRefreshTrigger by remember { mutableIntStateOf(0) }
 
     val gearRotation by animateFloatAsState(
@@ -630,7 +527,7 @@ fun MainScreen(
                         powerSaver = powerSaverEnabled,
                         keepAwakeMode = keepAwakeMode,
                         isKeepAwakeActive = isKeepAwakeActive,
-                        layoutEditMode = isDashboardEditing,
+                        layoutEditMode = false,
                         strings = strings,
                         onSceneSelected = { target ->
                             if (target == DashboardScene.CUSTOM) {
@@ -645,7 +542,10 @@ fun MainScreen(
                         },
                         onToggleRedNight = { viewModel.setRedNightMode(!effectiveRedNightMode) },
                         onTogglePowerSaver = { viewModel.setPowerSaver(!powerSaverEnabled) },
-                        onToggleLayoutEdit = { isDashboardEditing = !isDashboardEditing },
+                        onToggleLayoutEdit = {
+                            reorderSessionOrder = widgetOrder
+                            reorderScreenOpen = true
+                        },
                         onCycleKeepAwake = {
                             val next = when (keepAwakeMode) {
                                 KeepAwakeMode.OFF -> KeepAwakeMode.WHILE_CHARGING
@@ -793,7 +693,7 @@ fun MainScreen(
                                 verticalArrangement = Arrangement.spacedBy(widgetSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                dragPreviewOrder.forEach { widgetId ->
+                                widgetOrder.forEach { widgetId ->
                                     val enabled = when (widgetId) {
                                         "WORLD_CLOCK" -> worldClockEnabled
                                         "STATS" -> statsEnabled
@@ -829,16 +729,6 @@ fun MainScreen(
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -899,7 +789,7 @@ fun MainScreen(
                             Spacer(modifier = Modifier.height(if (isSmallHeight) 12.dp else 24.dp))
                         }
                         if (anyWidgetEnabled) {
-                            val activeWidgets = dragPreviewOrder.filter { widgetId ->
+                            val activeWidgets = widgetOrder.filter { widgetId ->
                                 when (widgetId) {
                                     "WORLD_CLOCK" -> worldClockEnabled
                                     "STATS" -> statsEnabled
@@ -953,16 +843,6 @@ fun MainScreen(
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -989,16 +869,6 @@ fun MainScreen(
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -1045,9 +915,24 @@ fun MainScreen(
                 onClearLocalPhotos = { viewModel.clearLocalPhotos() },
                 onEditDashboard = {
                     settingsOpen = false
-                    isDashboardEditing = true
+                    reorderSessionOrder = widgetOrder
+                    reorderScreenOpen = true
                 },
             )
+
+            if (reorderScreenOpen) {
+                WidgetReorderScreen(
+                    initialOrder = reorderSessionOrder,
+                    enabledWidgetIds = enabledWidgetIds,
+                    language = appLanguage,
+                    strings = strings,
+                    onDone = { order ->
+                        viewModel.setWidgetOrder(order)
+                        reorderScreenOpen = false
+                    },
+                    onCancel = { reorderScreenOpen = false },
+                )
+            }
 
             SceneConfirmationDialog(
                 pendingScene = pendingSceneConfirm,
