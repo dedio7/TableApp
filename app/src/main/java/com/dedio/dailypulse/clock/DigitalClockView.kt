@@ -62,9 +62,9 @@ fun DigitalClock(
         alpha
     } else 1f
     val showColon = ((tick.longValue / 500L) % 2) == 0L
-    val dimColor = if (isNeon) Color(0xFF00E5FF).copy(alpha = 0.03f) else textColor.copy(alpha = 0.06f)
-    val segColor = if (isNeon) Color(0xFF00E5FF) else textColor
-    val accentColor = if (isNeon) Color(0xFFFF4081) else if (isPulse) Color(0xFFE8722A).copy(alpha = pulseAlpha) else textColor.copy(alpha = 0.82f)
+    val dimColor = textColor.copy(alpha = if (isNeon) 0.04f else 0.06f)
+    val segColor = textColor
+    val accentColor = if (isPulse) textColor.copy(alpha = pulseAlpha) else textColor.copy(alpha = 0.82f)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val cw = size.width

@@ -243,12 +243,22 @@ private fun RenderWidget(
                     .matchParentSize()
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black.copy(alpha = 0.30f))
+                    .border(2.dp, Color(0xFFB388FF).copy(alpha = 0.75f), RoundedCornerShape(14.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     ),
             )
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).zIndex(1f)
+                    .padding(6.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xEE101626)).border(1.dp, Color(0xFFB388FF), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("⠿  ${strings.dashboardEditHint}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -516,7 +526,7 @@ fun MainScreen(
         redNightActive = effectiveRedNightMode,
         palette = NightClockPalette.fromId(clockNightPaletteName),
     )
-    val effectiveNeon = neonModeEnabled && !effectiveRedNightMode
+    val effectiveNeon = neonModeEnabled
 
     var settingsOpen by remember { mutableStateOf(false) }
     var isDashboardEditing by remember { mutableStateOf(false) }

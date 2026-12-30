@@ -100,6 +100,7 @@ fun SettingsPanel(
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
     var expandedSettingsSection by remember { mutableStateOf("scenes") }
+    var previewNight by remember { mutableStateOf(false) }
 
     val clockType by appSettings.clockType.collectAsStateWithLifecycle(initialValue = "FLIP")
     val clockColor by appSettings.clockColor.collectAsStateWithLifecycle(initialValue = 0xFFE8E8E8L)
@@ -463,6 +464,18 @@ fun SettingsPanel(
                         onSelect = { palette -> scope.launch { appSettings.setClockNightPalette(palette.id); appSettings.markCustomized() } },
                     )
                     SettingLabel(label = strings.clockPreviewLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to strings.clockPreviewDayLabel, true to strings.clockPreviewNightLabel).forEach { (night, label) ->
+                            val selectedPreview = previewNight == night
+                            Box(
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (selectedPreview) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (selectedPreview) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                                    .clickable { previewNight = night },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(label, color = if (selectedPreview) AccentBlue else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
                     Box(
                         modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp))
                             .background(Color(0xFF080B14)).border(1.dp, DividerColor, RoundedCornerShape(12.dp)),
@@ -470,16 +483,18 @@ fun SettingsPanel(
                         ClockDisplay(
                             clockType = ClockType.entries.firstOrNull { it.name == clockType } ?: ClockType.FLIP,
                             modifier = Modifier.fillMaxSize(),
-                            textColor = NightClockPalette.fromId(nightClockPalette).color,
+                            textColor = if (previewNight) NightClockPalette.fromId(nightClockPalette).color else Color(clockColor.toInt()),
                             showSeconds = false,
                             binaryMode = binaryMode,
                             language = appLanguage,
+                            isNeon = neonModeEnabled,
                             reducedMotion = true,
                         )
                     }
                     
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingSwitch(label = strings.neonModeLabel, checked = neonModeEnabled, onCheckedChange = { scope.launch { appSettings.setNeonModeEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    Text(strings.clockNeonHint, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                     SettingSwitch(label = strings.showSecondsLabel, checked = showSeconds, onCheckedChange = { scope.launch { appSettings.setShowSeconds(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
 
                     Spacer(modifier = Modifier.height(16.dp))

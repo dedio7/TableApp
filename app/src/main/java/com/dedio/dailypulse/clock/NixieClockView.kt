@@ -27,7 +27,7 @@ import java.util.Calendar
 @Composable
 fun NixieClock(
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") textColor: Color = Color.White,
+    textColor: Color = Color.White,
     showSeconds: Boolean = true,
     isNeon: Boolean = false,
     isFullScreen: Boolean = false,
@@ -51,10 +51,10 @@ fun NixieClock(
     val showColon = ((tick.longValue / 500L) % 2) == 0L
 
     // Nixie colors
-    val nixieAmber = if (isNeon) Color(0xFF00E5FF) else textColor
+    val nixieAmber = textColor
     val tubeColor = if (isNeon) Color(0xFF000A0A) else Color(0xFF0A0A14)
     val tubeRim = if (isNeon) Color(0xFF002525) else Color(0xFF252540)
-    val secAmber = if (isNeon) Color(0xFFFF4081) else nixieAmber.copy(alpha = 0.65f)
+    val secAmber = nixieAmber.copy(alpha = 0.65f)
 
     // Pre-allocated Paint objects
     val textPaint = remember {
