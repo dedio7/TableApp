@@ -64,6 +64,7 @@ class ScenePresetTest {
             displayDensity = DisplayDensity.LARGE.id,
             screenBrightness = 0.42f,
             nightShiftEnabled = true,
+            neonModeEnabled = true,
             redNightModeEnabled = true,
             powerSaverEnabled = true,
             keepAwakeMode = KeepAwakeMode.WHILE_CHARGING.id,

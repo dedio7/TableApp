@@ -502,6 +502,7 @@ class AppSettings(private val context: Context) {
                 prefs[CLOCK_TYPE] = snapshot.clockType
                 prefs[CLOCK_COLOR] = snapshot.clockColor
                 prefs[CLOCK_NIGHT_PALETTE] = NightClockPalette.fromId(snapshot.nightPalette).id
+                prefs[NEON_MODE_ENABLED] = snapshot.neonModeEnabled
                 prefs[SHOW_SECONDS] = snapshot.showSeconds
                 prefs[ATMOSPHERE_NAME] = Atmosphere.fromId(snapshot.atmosphereName).name
                 prefs[AURORA_MOTION] = AuroraMotion.fromId(snapshot.auroraMotion).id
@@ -638,6 +639,7 @@ class AppSettings(private val context: Context) {
             clockType = prefs[CLOCK_TYPE] ?: "FLIP",
             clockColor = prefs[CLOCK_COLOR] ?: 0xFFE8E8E8L,
             nightPalette = NightClockPalette.fromId(prefs[CLOCK_NIGHT_PALETTE]).id,
+            neonModeEnabled = prefs[NEON_MODE_ENABLED] ?: false,
             showSeconds = prefs[SHOW_SECONDS] ?: true,
             atmosphereName = Atmosphere.fromId(prefs[ATMOSPHERE_NAME]).name,
             auroraMotion = AuroraMotion.fromId(prefs[AURORA_MOTION]).id,
