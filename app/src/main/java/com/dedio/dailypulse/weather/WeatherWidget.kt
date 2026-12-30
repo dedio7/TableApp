@@ -39,17 +39,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dedio.dailypulse.network.CachePolicy
+import com.dedio.dailypulse.settings.DisplayDensity
 import com.dedio.dailypulse.ui.i18n.LocalStrings
 import com.dedio.dailypulse.ui.i18n.Strings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 
 /**
  * A compact, elegant weather widget that displays current weather conditions.
- * Auto-refreshes every 30 minutes. Shows loading shimmer and error state with retry.
+ * Persists cached weather with an honest last-updated timestamp and uses
+ * exponential backoff when offline or failing.
  */
 @Composable
 fun WeatherWidget(
@@ -59,64 +63,102 @@ fun WeatherWidget(
     longitude: Double = 12.4964,
     cityName: String = "Roma",
     language: String = "IT",
+    powerSaver: Boolean = false,
+    density: DisplayDensity = DisplayDensity.COMFORTABLE,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appSettings = remember { com.dedio.dailypulse.settings.AppSettings(context) }
     val repository = remember { WeatherRepository() }
     val strings = LocalStrings.current
-    
+
+    val cityKey = remember(latitude, longitude, cityName) {
+        "${"%.2f".format(latitude)}_${"%.2f".format(longitude)}_$cityName"
+    }
+
     var weatherData by remember { mutableStateOf<WeatherData?>(null) }
     var isLoading by remember { mutableStateOf(value = true) }
     var isOffline by remember { mutableStateOf(value = false) }
     var hasError by remember { mutableStateOf(value = false) }
+    var lastUpdatedAt by remember { mutableLongStateOf(0L) }
+    var failureCount by remember { mutableStateOf(0) }
     var refreshTrigger by remember { mutableLongStateOf(0L) }
     var detailsOpen by remember { mutableStateOf(value = false) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val coroutineScope = rememberCoroutineScope()
 
+    // Keep relative cache-age labels accurate without polling
+    LaunchedEffect(isOffline, lastUpdatedAt) {
+        while (lastUpdatedAt > 0L) {
+            nowMs = System.currentTimeMillis()
+            delay(1.minutes)
+        }
+    }
+
     // Re-fetch when coordinates OR language changes
-    LaunchedEffect(latitude, longitude, language) {
+    LaunchedEffect(cityKey, language) {
+        failureCount = 0
         refreshTrigger = System.currentTimeMillis()
     }
 
-    // Auto-refresh logic
-    LaunchedEffect(refreshTrigger) {
+    // Auto-refresh logic with honest cache + exponential backoff
+    LaunchedEffect(refreshTrigger, powerSaver) {
         isLoading = true
         hasError = false
 
         val (result, rawJson) = repository.fetchWeather(latitude, longitude, language)
         if (result != null) {
+            val now = System.currentTimeMillis()
             weatherData = result
             hasError = false
             isOffline = false
-            // Save to persistent cache
-            rawJson?.let { appSettings.setLastWeatherJson(it) }
+            failureCount = 0
+            lastUpdatedAt = now
+            nowMs = now
+            rawJson?.let { appSettings.setWeatherCache(it, now, cityKey) }
         } else {
-            // Try to load from cache
+            failureCount += 1
             val cachedJson = appSettings.lastWeatherJson.firstOrNull()
-            if (cachedJson != null) {
-                weatherData = repository.parseCachedWeather(cachedJson, language)
+            val cachedCityKey = appSettings.lastWeatherCityKey.firstOrNull()
+            val cachedTs = appSettings.lastWeatherUpdatedAt.firstOrNull() ?: 0L
+            val cityMatches = cachedCityKey == null || cachedCityKey == cityKey
+            val parsedCache = if (cachedJson != null && cityMatches) {
+                repository.parseCachedWeather(cachedJson, language)
+            } else null
+
+            if (parsedCache != null) {
+                weatherData = parsedCache
+                lastUpdatedAt = cachedTs
+                nowMs = System.currentTimeMillis()
                 isOffline = true
                 hasError = false
             } else {
+                weatherData = null
+                isOffline = true
                 hasError = true
             }
         }
         isLoading = false
 
-        delay(30.minutes)
+        val nextDelayMs = if (!isOffline) {
+            if (powerSaver) 60.minutes.inWholeMilliseconds else 30.minutes.inWholeMilliseconds
+        } else {
+            CachePolicy.computeBackoffDelayMs(failureCount)
+        }
+        delay(nextDelayMs.milliseconds)
         refreshTrigger = System.currentTimeMillis()
     }
 
     val cardBackground = Color.Black.copy(alpha = 0.35f)
     val secondaryTextColor = textColor.copy(alpha = 0.7f)
+    val densityScale = density.scaleFactor
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(cardBackground)
             .clickable(enabled = weatherData != null) { detailsOpen = true }
-            .padding(12.dp),
+            .padding(if (density == DisplayDensity.LARGE) 16.dp else 12.dp),
     ) {
         when {
             (isLoading && weatherData == null) -> WeatherShimmer(textColor = textColor)
@@ -126,6 +168,7 @@ fun WeatherWidget(
                     strings = strings,
                     onRetry = {
                         coroutineScope.launch {
+                            failureCount = 0
                             refreshTrigger = System.currentTimeMillis()
                         }
                     },
@@ -138,7 +181,8 @@ fun WeatherWidget(
                             data = weatherData!!,
                             cityName = cityName,
                             textColor = textColor,
-                            secondaryTextColor = secondaryTextColor
+                            secondaryTextColor = secondaryTextColor,
+                            scale = densityScale,
                         )
 
                         // --- Hourly Graphic Section ---
@@ -150,13 +194,38 @@ fun WeatherWidget(
                                 lineColor = textColor.copy(alpha = 0.8f)
                             )
                         }
+
+                        // --- Honest Freshness / Offline Timestamp Footer ---
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val statusText = if (isOffline) {
+                            val age = CachePolicy.formatCacheAge(lastUpdatedAt, nowMs, language)
+                            strings.cachedAgeLabel.format(age)
+                        } else if (lastUpdatedAt > 0L) {
+                            val ts = CachePolicy.formatUpdateTimestamp(lastUpdatedAt, nowMs, language)
+                            strings.updatedAtLabel.format(ts)
+                        } else ""
+
+                        if (statusText.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = statusText,
+                                    color = if (isOffline) Color(0xFFFFB74D) else secondaryTextColor.copy(alpha = 0.7f),
+                                    fontSize = (10 * densityScale).sp,
+                                    fontWeight = if (isOffline) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
                     }
-                    
+
                     if (isOffline) {
                         Text(
                             text = "OFFLINE",
-                            color = Color.Red.copy(alpha = 0.5f),
-                            fontSize = 8.sp,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.align(Alignment.TopEnd)
                         )
@@ -182,7 +251,8 @@ private fun WeatherContent(
     data: WeatherData,
     cityName: String,
     textColor: Color,
-    secondaryTextColor: Color
+    secondaryTextColor: Color,
+    scale: Float = 1.0f,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,7 +261,7 @@ private fun WeatherContent(
         Text(
             text = cityName.uppercase(),
             color = secondaryTextColor,
-            fontSize = 12.sp,
+            fontSize = (12 * scale).sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 1.2.sp,
             maxLines = 1,
@@ -207,16 +277,16 @@ private fun WeatherContent(
         ) {
             Text(
                 text = data.iconEmoji,
-                fontSize = 32.sp,
+                fontSize = (32 * scale).sp,
                 textAlign = TextAlign.Center
             )
-            
+
             Spacer(modifier = Modifier.width(12.dp))
 
             Text(
                 text = "${data.temperature.roundToInt()}°",
                 color = textColor,
-                fontSize = 38.sp,
+                fontSize = (38 * scale).sp,
                 fontWeight = FontWeight.Light
             )
         }
@@ -224,7 +294,7 @@ private fun WeatherContent(
         Text(
             text = data.description,
             color = textColor,
-            fontSize = 13.sp,
+            fontSize = (13 * scale).sp,
             fontWeight = FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

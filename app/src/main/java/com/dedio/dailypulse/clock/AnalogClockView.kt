@@ -49,12 +49,12 @@ fun AnalogClock(
     val faceColor = Color(0xFF0D0D1A)
     val rimColor = textColor.copy(alpha = 0.15f)
     val tickColor = textColor.copy(alpha = 0.4f)
-    val majorTickColor = if (isNeon) Color(0xFF00E5FF) else textColor.copy(alpha = 0.7f)
-    val hourHandColor = if (isNeon) Color(0xFF00E5FF) else textColor
-    val minuteHandColor = if (isNeon) Color(0xFF00E5FF).copy(alpha = 0.85f) else textColor.copy(alpha = 0.9f)
-    val secondHandColor = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
-    val centerDotColor = if (isNeon) Color(0xFF00E5FF) else textColor
-    val accentOrange = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
+    val majorTickColor = textColor.copy(alpha = 0.7f)
+    val hourHandColor = textColor
+    val minuteHandColor = textColor.copy(alpha = 0.9f)
+    val secondHandColor = textColor.copy(alpha = 0.8f)
+    val centerDotColor = textColor
+    val accentOrange = textColor.copy(alpha = 0.82f)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val cx = size.width / 2f

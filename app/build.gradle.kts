@@ -35,8 +35,8 @@ android {
         applicationId = "com.dedio.dailypulse"
         minSdk = 21
         targetSdk = 36
-        versionCode = 33
-        versionName = "1.3.4"
+        versionCode = 34
+        versionName = "1.4.0"
     }
 
     buildTypes {
@@ -114,6 +114,7 @@ dependencies {
 
   // Media3 (ExoPlayer)
   implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.media3.exoplayer.hls)
   implementation(libs.androidx.media3.ui)
 
   // Local tests

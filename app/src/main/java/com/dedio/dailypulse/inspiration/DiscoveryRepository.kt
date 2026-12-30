@@ -1,12 +1,29 @@
 package com.dedio.dailypulse.inspiration
 
 import com.dedio.dailypulse.network.NetworkClient
+import com.dedio.dailypulse.network.NetworkFailureKind
 import com.dedio.dailypulse.network.NetworkResult
 import android.util.Log
 import org.json.JSONObject
 import java.util.Calendar
 
-class DiscoveryRepository() {
+sealed interface DiscoveryResult {
+    data class Content(val item: MediaItem) : DiscoveryResult
+    data object NoContent : DiscoveryResult
+    data object Offline : DiscoveryResult
+    data object Timeout : DiscoveryResult
+    data object ServiceUnavailable : DiscoveryResult
+
+    companion object {
+        fun fromNetworkFailure(kind: NetworkFailureKind): DiscoveryResult = when (kind) {
+            NetworkFailureKind.OFFLINE -> Offline
+            NetworkFailureKind.TIMEOUT -> Timeout
+            NetworkFailureKind.SERVICE_UNAVAILABLE -> ServiceUnavailable
+        }
+    }
+}
+
+class DiscoveryRepository {
 
     companion object {
         private const val TAG = "DiscoveryRepo"
@@ -15,9 +32,9 @@ class DiscoveryRepository() {
         private fun tvUrl(storefront: String) = "https://itunes.apple.com/$storefront/rss/toptvseasons/limit=50/json"
     }
 
-    suspend fun fetchDailyMedia(type: Int, language: String): MediaItem? {
+    suspend fun fetchDailyMedia(type: Int, language: String): DiscoveryResult {
         val storefront = if (language == "IT") "it" else "us"
-        var urlString = when(type) {
+        val urlString = when (type) {
             0 -> movieUrl(storefront)
             1 -> albumUrl(storefront)
             else -> tvUrl(storefront)
@@ -26,11 +43,12 @@ class DiscoveryRepository() {
         Log.d(TAG, "Fetching type $type from: $urlString")
         var result = NetworkClient.performGet(urlString)
 
-        if (type == 2 && storefront == "it" && (result is NetworkResult.Success)) {
-            val json = JSONObject(result.data)
-            if (!json.getJSONObject("feed").has("entry")) {
-                urlString = tvUrl("us")
-                result = NetworkClient.performGet(urlString)
+        if (type == 2 && storefront == "it" && result is NetworkResult.Success) {
+            val hasItalianEntries = runCatching {
+                JSONObject(result.data).optJSONObject("feed")?.optJSONArray("entry")?.length()?.let { it > 0 } == true
+            }.getOrDefault(false)
+            if (!hasItalianEntries) {
+                result = NetworkClient.performGet(tvUrl("us"))
             }
         }
         
@@ -40,10 +58,10 @@ class DiscoveryRepository() {
                     val root = JSONObject(result.data)
                     val feed = root.getJSONObject("feed")
                     
-                    if (!feed.has("entry")) return null
+                    if (!feed.has("entry")) return DiscoveryResult.NoContent
                     
                     val entries = feed.getJSONArray("entry")
-                    if (entries.length() == 0) return null
+                    if (entries.length() == 0) return DiscoveryResult.NoContent
 
                     // Logic: Use day of year + salted index to prevent predictable streaks
                     val cal = Calendar.getInstance()
@@ -51,12 +69,10 @@ class DiscoveryRepository() {
                     val currentYear = cal.get(Calendar.YEAR)
                     
                     // Salt: a combination of type and year to vary the starting point each year
-                    val salt = (type * 31) + currentYear
-                    val index = (dayOfYear + salt) % entries.length()
-                    
+                    val index = (dayOfYear + (type * 31) + currentYear) % entries.length()
                     val item = entries.getJSONObject(index)
-                    
-                    val title = item.optJSONObject("im:name")?.optString("label") ?: "Unknown Title"
+                    val title = item.optJSONObject("im:name")?.optString("label").orEmpty()
+                    if (title.isBlank()) return DiscoveryResult.ServiceUnavailable
                     val artist = item.optJSONObject("im:artist")?.optString("label") ?: ""
                     val category = item.optJSONObject("category")?.optJSONObject("attributes")?.optString("label")
                     
@@ -78,19 +94,21 @@ class DiscoveryRepository() {
                     
                     val highResImage = artwork?.replace(Regex("/\\d+x\\d+"), "/600x600")
                     
-                    MediaItem(
-                        title = title,
-                        artist = artist,
-                        info = infoExtra,
-                        imageUrl = highResImage,
-                        wikiUrl = generateWikiUrl(title, artist, language, type)
+                    DiscoveryResult.Content(
+                        MediaItem(
+                            title = title,
+                            artist = artist,
+                            info = infoExtra,
+                            imageUrl = highResImage,
+                            wikiUrl = generateWikiUrl(title, artist, language, type)
+                        ),
                     )
                 } catch (e: Exception) {
                     Log.e(TAG, "Parsing error: ${e.message}")
-                    null
+                    DiscoveryResult.ServiceUnavailable
                 }
             }
-            is NetworkResult.Error -> null
+            is NetworkResult.Error -> DiscoveryResult.fromNetworkFailure(result.kind)
         }
     }
 

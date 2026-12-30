@@ -1,5 +1,9 @@
 package com.dedio.dailypulse.news
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
 data class NewsItem(
     val title: String,
     val description: String,
@@ -7,6 +11,36 @@ data class NewsItem(
     val source: String,
     val link: String
 )
+
+enum class TickerSpeed(val id: String, val pxPerSecond: Float) {
+    SLOW("SLOW", 35f),
+    NORMAL("NORMAL", 55f),
+    FAST("FAST", 85f);
+
+    fun durationMs(cycleDistancePx: Float): Int =
+        ((cycleDistancePx.coerceAtLeast(1f) / pxPerSecond) * 1000f).toInt().coerceAtLeast(250)
+
+    companion object {
+        fun fromId(id: String?): TickerSpeed {
+            return entries.firstOrNull { it.id == id } ?: NORMAL
+        }
+    }
+}
+
+object NewsCacheCodec {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun encode(items: List<NewsItem>): String = json.encodeToString(items)
+
+    fun decode(raw: String?): List<NewsItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<NewsItem>>(raw)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+}
 
 data class RssSource(
     val name: String,

@@ -3,60 +3,50 @@
 ## Descrizione Breve / Short Description
 
 ### Italian (max 80 caratteri)
-Trasforma il tuo telefono in un elegante widget dashboard con meteo e notizie.
+Trasforma un vecchio telefono o tablet in una dashboard da scrivania.
 
 ### English (max 80 characters)
-Transform your phone into a gorgeous dashboard widget with weather and news.
+Turn an old phone or tablet into a desk dashboard.
 
 ---
 
 ## Descrizione Completa / Full Description
 
 ### Italian (max 4000 caratteri)
-DailyPulse è la dashboard elegante progettata per valorizzare lo schermo del tuo dispositivo Android. Che tu stia caricando il telefono sulla scrivania o lo stia usando come screensaver da comodino, DailyPulse ti offre a colpo d'occhio tutte le informazioni essenziali in un design basato su Material 3.
+DailyPulse trasforma un vecchio telefono o tablet in una dashboard da scrivania o da comodino: le informazioni essenziali restano leggibili mentre il dispositivo è in carica o fa da screensaver.
 
 Caratteristiche principali:
 
-* **Varietà di Orologi:** Scegli tra stili Digitali, Analogici, Flip vintage, Nixie retrò, Pixel, orologio a parole (Word clock) e Orologio Binario/BCD, più l'orologio mondiale.
-* **Meteo:** Previsioni meteo locali aggiornate tramite Open-Meteo (temperature, percepita, umidità, vento e previsioni orarie/7 giorni) con selezione manuale della città o posizione approssimativa opzionale.
-* **Calendario:** Visualizza, crea, modifica ed elimina i tuoi eventi direttamente dalla dashboard tramite il Calendar Provider di sistema Android.
-* **Notizie (RSS Feed & News Visive):** Rimani informato con il ticker delle notizie a scorrimento e il widget news visive basati su feed RSS pubblici configurabili.
-* **Controllo Media, Testi & Web Radio:** Visualizza traccia e artista in riproduzione e controlla la riproduzione (play, pausa, traccia successiva) tramite MediaSession Android. Include anche widget opzionali per testi sincronizzati (LRCLIB) e web radio.
-* **Screensaver Interattivo (Daydream):** Configura DailyPulse come screensaver di sistema Android quando il dispositivo è in dock o in carica.
-* **Sfondi Animati & Modalità Notte:** Sfondi dinamici, protezione anti burn-in e modalità notte programmabile che segue l'orario impostato.
-* **Altri Strumenti:** Citazione del giorno, Discovery, Accadde Oggi, countdown eventi, timer/Pomodoro, stato batteria e utilizzo reale di RAM di sistema e memoria dell'app.
+* **Scene:** Mattina, Lavoro, Notte e Weekend per adattare widget, luminosità e atmosfera.
+* **Orologi e sfondi:** stili Analogico, Binario/BCD, Digitale, Flip, Nixie, Pixel e Word clock; sfondi Aurora e atmosfere; slideshow di foto selezionate localmente.
+* **Dashboard:** attiva i widget, scegli la densità e riordina dalla dashboard trascinando e usando i pulsanti sposta su/giù.
+* **Meteo e agenda:** previsioni Open-Meteo con città o GPS facoltativo; eventi del calendario Android visualizzati e gestiti sul dispositivo.
+* **Notizie:** ticker RSS con velocità Lenta, Normale e Veloce, oltre alle notizie visive.
+* **Crypto:** quotazioni di mercato da CoinGecko per le monete e la valuta selezionate. DailyPulse non compra, vende o custodisce criptovalute.
+* **Citazione e Discovery:** citazione del giorno e selezioni di film, album e serie dai feed pubblici iTunes RSS.
+* **Media e schermata:** controlli MediaSession, testi opzionali, cinque stazioni radio predefinite e stazioni personalizzate HTTPS, screensaver Android, modalità notte e protezione anti burn-in.
 
-Privacy e Sicurezza:
-DailyPulse non richiede account e non raccoglie dati su server propri.
-* Nessun account richiesto, nessun SDK pubblicitario, analytics o tracking.
-* Impostazioni e preferenze sono salvate localmente sul dispositivo (escluse dal backup cloud automatico).
-* Gli eventi del calendario sono letti e modificati localmente tramite il Calendar Provider Android e non vengono inviati da DailyPulse a server esterni.
-* L'accesso alle notifiche serve esclusivamente per collegarsi a `MediaSessionManager` e leggere i metadati multimediali attivi; il contenuto delle notifiche non viene letto né memorizzato.
-* Quando abiliti i widget online, l'app invia solo le richieste necessarie ai relativi servizi pubblici di terze parti: coordinate approssimative o nome città a Open-Meteo; richieste di feed a RSS pubblici; titolo e artista a LRCLIB per i testi; richieste a Wikipedia, iTunes, ZenQuotes/MyMemory e stream radio scelti dall'utente.
+Privacy:
 
----
+DailyPulse non richiede un account e non usa server gestiti dallo sviluppatore per i contenuti. Le impostazioni sono locali; le foto selezionate e gli eventi del calendario non vengono caricati da DailyPulse. I widget online contattano i servizi necessari: Open-Meteo riceve città o coordinate per il meteo, CoinGecko gli ID delle monete e la valuta, iTunes RSS lo storefront, i feed RSS le richieste di notizie e LRCLIB titolo e artista per i testi. Ogni servizio esterno tratta la richiesta secondo la propria informativa. La policy completa è disponibile nel repository.
 
 ### English (max 4000 characters)
-DailyPulse is the elegant dashboard designed to elevate your Android device's screen. Whether you are charging your phone on your desk or using it as a bedside screensaver, DailyPulse brings essential information together at a glance with a Material 3 design.
+DailyPulse turns an old phone or tablet into a desk or bedside dashboard, keeping essential information at a glance while the device is charging or running as a screensaver.
 
-Key Features:
+Key features:
 
-* **Clock Styles:** Choose from Digital, Analog, vintage Flip, retro Nixie, Pixel, Word clock, and Binary/BCD clock styles, plus a World Clock widget.
-* **Weather:** Local weather forecasts powered by Open-Meteo (temperature, feels like, humidity, wind, hourly and 7-day forecast) using a manually selected city or optional approximate location.
-* **Calendar:** View, create, edit, and delete events directly from your dashboard using the Android system Calendar Provider.
-* **News (RSS Feed & Visual News):** Stay informed with a scrolling news ticker and visual news widget powered by configurable public RSS feeds.
-* **Media Controls, Lyrics & Web Radio:** View the currently playing track and artist and control playback (play, pause, next track) via Android MediaSession. Includes optional widgets for lyrics (LRCLIB) and web radio streams.
-* **Interactive Screensaver (Daydream):** Set DailyPulse as your Android system screensaver while docked or charging.
-* **Animated Backgrounds & Night Mode:** Dynamic backgrounds, anti burn-in protection, and a scheduled night mode that follows the configured time range.
-* **Handy Tools:** Daily quotes, Discovery, On This Day, event countdown, Timer/Pomodoro, battery status, and real system RAM / app memory usage.
+* **Scenes:** Morning, Work, Night, and Weekend presets for widgets, brightness, and atmosphere.
+* **Clocks and backgrounds:** Analog, Binary/BCD, Digital, Flip, Nixie, Pixel, and Word clock styles; Aurora and other atmospheres; a slideshow of locally selected photos.
+* **Dashboard:** Enable widgets, choose density, and reorder them from the dashboard by dragging or using accessible move-up and move-down buttons.
+* **Weather and calendar:** Open-Meteo forecasts using a city or optional GPS; Android calendar events viewed and managed on the device.
+* **News:** RSS ticker with Slow, Normal, and Fast speeds, plus visual news.
+* **Crypto:** CoinGecko market quotes for selected coins and currency. DailyPulse does not buy, sell, or hold cryptocurrency.
+* **Inspiration and Discovery:** A daily quote and film, album, and TV picks from public iTunes RSS feeds.
+* **Media and display:** MediaSession controls, optional lyrics, five preset web-radio stations and custom HTTPS streams, Android screensaver, night mode, and anti burn-in protection.
 
-Privacy and Security:
-DailyPulse requires no account and does not collect data on developer-owned servers.
-* No account required, no advertising, analytics, or tracking SDKs.
-* Settings and preferences are stored locally on your device (excluded from automatic cloud backup).
-* Calendar events are read and modified locally through the Android Calendar Provider and are never sent by DailyPulse to external servers.
-* Notification Access is used solely to register with `MediaSessionManager` for active media metadata and playback controls; notification contents are neither read nor stored.
-* When you enable online widgets, the app sends only the requests needed for those features to third-party public services: approximate coordinates or searched city name to Open-Meteo; public RSS feed requests; track title and artist to LRCLIB for lyrics; and requests to Wikipedia, iTunes, ZenQuotes/MyMemory, and radio streams selected by the user.
+Privacy:
+
+DailyPulse requires no account and does not use developer-operated content servers. Settings stay on-device; selected photos and calendar events are not uploaded by DailyPulse. Online widgets contact the services they need: Open-Meteo receives the city or coordinates for weather, CoinGecko receives selected coin IDs and currency, iTunes RSS receives the storefront, RSS feeds receive news requests, and LRCLIB receives track title and artist for lyrics. Each external service handles requests under its own privacy policy. The complete policy is available in the repository.
 
 ---
 

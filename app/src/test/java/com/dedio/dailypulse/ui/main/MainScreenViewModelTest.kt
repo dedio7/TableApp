@@ -86,4 +86,27 @@ class MainScreenViewModelTest {
 
         assertEquals(listOf(21, 22, 23), hours)
     }
+
+    @Test
+    fun nextBurnInOffset_visitsDistinctCoordinatesWithinBounds() {
+        val offsets = (0 until 25).map { nextBurnInOffset(it, maxShiftPx = 6) }
+        assertEquals(25, offsets.distinct().size)
+        offsets.forEach { offset ->
+            assertTrue(offset.x in -6f..6f)
+            assertTrue(offset.y in -6f..6f)
+        }
+        assertEquals(0f, nextBurnInOffset(3, maxShiftPx = 0).x, 0.001f)
+    }
+
+    @Test
+    fun shouldKeepScreenAwake_respectsModeChargingAndSleepWindow() {
+        assertFalse(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.OFF, isCharging = true, isSleepActive = false, allowScreenOffInSleep = true))
+        assertTrue(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.WHILE_CHARGING, isCharging = true, isSleepActive = false, allowScreenOffInSleep = true))
+        assertFalse(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.WHILE_CHARGING, isCharging = false, isSleepActive = false, allowScreenOffInSleep = true))
+        assertTrue(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.ALWAYS, isCharging = false, isSleepActive = false, allowScreenOffInSleep = true))
+
+        // Sleep schedule releases wake-lock when allowScreenOffInSleep is true
+        assertFalse(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.ALWAYS, isCharging = true, isSleepActive = true, allowScreenOffInSleep = true))
+        assertTrue(shouldKeepScreenAwake(com.dedio.dailypulse.settings.KeepAwakeMode.ALWAYS, isCharging = true, isSleepActive = true, allowScreenOffInSleep = false))
+    }
 }

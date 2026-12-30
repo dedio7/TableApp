@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +20,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,13 +46,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dedio.dailypulse.background.Atmosphere
+import com.dedio.dailypulse.background.AuroraMotion
+import com.dedio.dailypulse.crypto.CryptoLogic
 import com.dedio.dailypulse.clock.ClockType
+import com.dedio.dailypulse.clock.NightClockPalette
+import com.dedio.dailypulse.clock.ClockDisplay
+import com.dedio.dailypulse.news.TickerSpeed
+import com.dedio.dailypulse.photos.PhotoSlideshowLogic
 import com.dedio.dailypulse.ui.i18n.LocalStrings
+import com.dedio.dailypulse.ui.main.MainScreenViewModel
+import com.dedio.dailypulse.ui.main.SceneConfirmationDialog
+import com.dedio.dailypulse.ui.main.sceneLabel
 import com.dedio.dailypulse.weather.WeatherLocation
 import com.dedio.dailypulse.weather.WeatherRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private val AccentBlue = Color(0xFF4FC3F7)
 private val PanelBg = Color(0xFF101626)
@@ -74,14 +89,22 @@ fun SettingsPanel(
     visible: Boolean,
     onDismiss: () -> Unit,
     onNewsRefresh: () -> Unit = {},
+    photoStatus: MainScreenViewModel.PhotoStatus = MainScreenViewModel.PhotoStatus(),
+    photoValidationState: MainScreenViewModel.PhotoValidationState = MainScreenViewModel.PhotoValidationState.IDLE,
+    onCancelPhotoValidation: () -> Unit = {},
+    onClearLocalPhotos: () -> Unit = {},
+    onEditDashboard: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val appSettings = remember { AppSettings(context) }
     val scope = rememberCoroutineScope()
     val strings = LocalStrings.current
+    var expandedSettingsSection by remember { mutableStateOf("scenes") }
+    var previewNight by remember { mutableStateOf(false) }
 
     val clockType by appSettings.clockType.collectAsStateWithLifecycle(initialValue = "FLIP")
     val clockColor by appSettings.clockColor.collectAsStateWithLifecycle(initialValue = 0xFFE8E8E8L)
+    val nightClockPalette by appSettings.clockNightPalette.collectAsStateWithLifecycle(initialValue = "RED")
     val showSeconds by appSettings.showSeconds.collectAsStateWithLifecycle(initialValue = true)
     val neonModeEnabled by appSettings.neonModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val currentCity by appSettings.weatherCity.collectAsStateWithLifecycle(initialValue = "Roma")
@@ -91,6 +114,7 @@ fun SettingsPanel(
     val appLanguage by appSettings.appLanguage.collectAsStateWithLifecycle(initialValue = "IT")
     val dateFormat by appSettings.dateFormat.collectAsStateWithLifecycle(initialValue = "IT")
     val atmosphereName by appSettings.atmosphereName.collectAsStateWithLifecycle(initialValue = "DEEP_SPACE")
+    val auroraMotionId by appSettings.auroraMotion.collectAsStateWithLifecycle(initialValue = "NORMAL")
     val appOrientation by appSettings.appOrientation.collectAsStateWithLifecycle(initialValue = "AUTO")
     
     val nightStart by appSettings.nightModeStart.collectAsStateWithLifecycle(initialValue = 22)
@@ -108,6 +132,67 @@ fun SettingsPanel(
     val statsEnabled by appSettings.statsEnabled.collectAsStateWithLifecycle(initialValue = false)
     val radioEnabled by appSettings.radioEnabled.collectAsStateWithLifecycle(initialValue = false)
     val lyricsEnabled by appSettings.lyricsEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val cryptoEnabled by appSettings.cryptoEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val cryptoCoins by appSettings.cryptoCoins.collectAsStateWithLifecycle(initialValue = CryptoLogic.DEFAULT_COINS)
+    val cryptoCurrency by appSettings.cryptoCurrency.collectAsStateWithLifecycle(initialValue = "EUR")
+    val cryptoRefreshMinutes by appSettings.cryptoRefreshMinutes.collectAsStateWithLifecycle(initialValue = 15)
+    val cryptoShow24h by appSettings.cryptoShow24hChange.collectAsStateWithLifecycle(initialValue = true)
+
+    val photoSlideshowEnabled by appSettings.photoSlideshowEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val photoIntervalSeconds by appSettings.photoIntervalSeconds.collectAsStateWithLifecycle(initialValue = 30)
+    val photoKenBurnsEnabled by appSettings.photoKenBurnsEnabled.collectAsStateWithLifecycle(initialValue = true)
+
+    val tickerSpeedRaw by appSettings.newsTickerSpeed.collectAsStateWithLifecycle(initialValue = TickerSpeed.NORMAL.id)
+    val tickerSpeed = TickerSpeed.fromId(tickerSpeedRaw)
+
+    var photoPickerLimitHit by remember { mutableStateOf(false) }
+    LaunchedEffect(photoPickerLimitHit) {
+        if (photoPickerLimitHit) {
+            delay(4.seconds)
+            photoPickerLimitHit = false
+        }
+    }
+
+    // maxItems bounds Android Photo Picker's "preparing selected media..." step on old/cloud-heavy devices.
+    val multiplePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS)
+    ) { uris ->
+        if (uris.isNullOrEmpty()) {
+            Log.d(PhotoSlideshowLogic.TAG, "picker=PickMultipleVisualMedia maxItems=${PhotoSlideshowLogic.MAX_SELECTED_PHOTOS} received=0")
+            return@rememberLauncherForActivityResult
+        }
+        val limited = uris.take(PhotoSlideshowLogic.MAX_SELECTED_PHOTOS)
+        photoPickerLimitHit = uris.size > PhotoSlideshowLogic.MAX_SELECTED_PHOTOS
+        Log.d(
+            PhotoSlideshowLogic.TAG,
+            "picker=PickMultipleVisualMedia maxItems=${PhotoSlideshowLogic.MAX_SELECTED_PHOTOS} received=${uris.size} kept=${limited.size}",
+        )
+        // Persistable permissions and DataStore writes run off the main thread; validation follows in ViewModel.
+        scope.launch(Dispatchers.IO) {
+            limited.forEach { PhotoSlideshowLogic.takePersistableReadPermission(context, it) }
+            val existing = appSettings.photoUris.first()
+            val combined = PhotoSlideshowLogic.limitSelectedUris(existing + limited.map { it.toString() })
+            appSettings.setPhotoUris(combined)
+            appSettings.setPhotoSlideshowEnabled(true)
+            appSettings.markCustomized()
+        }
+    }
+
+    val treePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri == null) {
+            Log.d(PhotoSlideshowLogic.TAG, "picker=OpenDocumentTree received=0")
+            return@rememberLauncherForActivityResult
+        }
+        Log.d(PhotoSlideshowLogic.TAG, "picker=OpenDocumentTree received=1")
+        scope.launch(Dispatchers.IO) {
+            PhotoSlideshowLogic.takePersistableReadPermission(context, uri)
+            appSettings.setPhotoTreeUri(uri.toString())
+            appSettings.setPhotoSlideshowEnabled(true)
+            appSettings.markCustomized()
+        }
+    }
     val sunriseModeEnabled by appSettings.sunriseModeEnabled.collectAsStateWithLifecycle(initialValue = false)
     
     val onThisDayEnabled by appSettings.onThisDayEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -116,8 +201,32 @@ fun SettingsPanel(
 
     val inspirationEnabled by appSettings.inspirationEnabled.collectAsStateWithLifecycle(initialValue = false)
     val discoveryEnabled by appSettings.discoveryEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val newsEnabled by appSettings.newsEnabled.collectAsStateWithLifecycle(initialValue = true)
 
     val widgetOrder by appSettings.widgetOrder.collectAsStateWithLifecycle(initialValue = AppSettings.DEFAULT_WIDGET_ORDER)
+
+    val activeSceneRaw by appSettings.activeScene.collectAsStateWithLifecycle(initialValue = DashboardScene.CUSTOM.id)
+    val activeScene = remember(activeSceneRaw) { DashboardScene.fromId(activeSceneRaw) }
+    val customSnapshotJson by appSettings.customSnapshotJson.collectAsStateWithLifecycle(initialValue = null)
+    val hasCustomSnapshot = !customSnapshotJson.isNullOrBlank()
+    val displayDensityRaw by appSettings.displayDensity.collectAsStateWithLifecycle(initialValue = DisplayDensity.COMFORTABLE.id)
+    val screenBrightness by appSettings.screenBrightness.collectAsStateWithLifecycle(initialValue = -1f)
+    val gestureBrightnessEnabled by appSettings.gestureBrightnessEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val redNightModeEnabled by appSettings.redNightModeEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val redNightWithSchedule by appSettings.redNightWithSchedule.collectAsStateWithLifecycle(initialValue = false)
+    val powerSaverEnabled by appSettings.powerSaverEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val keepAwakeModeRaw by appSettings.keepAwakeMode.collectAsStateWithLifecycle(initialValue = KeepAwakeMode.OFF.id)
+    val idleDimEnabled by appSettings.idleDimEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val idleDimMinutes by appSettings.idleDimMinutes.collectAsStateWithLifecycle(initialValue = 2)
+    val sleepScheduleEnabled by appSettings.sleepScheduleEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val sleepStartHour by appSettings.sleepStartHour.collectAsStateWithLifecycle(initialValue = 23)
+    val sleepEndHour by appSettings.sleepEndHour.collectAsStateWithLifecycle(initialValue = 6)
+    val allowScreenOffInSleep by appSettings.allowScreenOffInSleep.collectAsStateWithLifecycle(initialValue = true)
+    val chargeDockScene by appSettings.chargeDockScene.collectAsStateWithLifecycle(initialValue = "NONE")
+
+    var pendingSceneConfirm by remember { mutableStateOf<DashboardScene?>(null) }
+    var showAutostartGuide by remember { mutableStateOf(false) }
+    var intervalDraft by remember(photoIntervalSeconds) { mutableFloatStateOf(photoIntervalSeconds.toFloat()) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasCoarseLocationPermission by remember {
@@ -218,27 +327,87 @@ fun SettingsPanel(
                 HorizontalDivider(color = DividerColor, thickness = 1.dp)
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // ─── 1. GENERAL & SYSTEM ───
-                SettingGroup(title = strings.generalSystemSection) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(AccentBlue.copy(alpha = 0.15f))
-                            .border(1.dp, AccentBlue.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                            .clickable {
-                                try {
-                                    val intent = Intent(Settings.ACTION_DREAM_SETTINGS)
-                                    context.startActivity(intent)
-                                } catch (_: Exception) {}
+                // ─── 0. DASHBOARD SCENES ───
+                SettingGroup(
+                    title = strings.scenesSection,
+                    summary = sceneLabel(activeScene, strings),
+                    expanded = expandedSettingsSection == "scenes",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "scenes") "" else "scenes" },
+                ) {
+                    val presets = listOf(
+                        DashboardScene.MORNING,
+                        DashboardScene.WORK,
+                        DashboardScene.NIGHT,
+                        DashboardScene.WEEKEND,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        presets.chunked(2).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                row.forEach { scene ->
+                                    val isSelected = activeScene == scene
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isSelected) AccentBlue.copy(alpha = 0.22f) else SurfaceBg)
+                                            .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                if (scene != activeScene) {
+                                                    pendingSceneConfirm = scene
+                                                }
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = sceneLabel(scene, strings).uppercase(),
+                                            color = if (isSelected) AccentBlue else TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                    }
+                                }
                             }
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(text = strings.setupScreensaver.uppercase(), color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                        }
 
+                        if (activeScene != DashboardScene.CUSTOM || hasCustomSnapshot) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (activeScene == DashboardScene.CUSTOM) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (activeScene == DashboardScene.CUSTOM) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                                    .clickable { scope.launch { appSettings.restoreCustomSnapshot() } }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (activeScene == DashboardScene.CUSTOM) {
+                                        "✓ ${strings.sceneCustom.uppercase()}"
+                                    } else {
+                                        "↩ ${strings.sceneReturnCustom.uppercase()}"
+                                    },
+                                    color = if (activeScene == DashboardScene.CUSTOM) AccentBlue else TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // ─── 1. GENERAL & SYSTEM ───
+                SettingGroup(
+                    title = strings.dataSection,
+                    summary = "$appLanguage • $dateFormat • $appOrientation",
+                    expanded = expandedSettingsSection == "data",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "data") "" else "data" },
+                ) {
                     Spacer(modifier = Modifier.height(12.dp))
                     SettingLabel(label = strings.languageLabel, horizontalPadding = 0.dp)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,47 +443,286 @@ fun SettingsPanel(
                 }
 
                 // ─── 2. CLOCK & APPEARANCE ───
-                SettingGroup(title = strings.clockAppearanceSection) {
+                SettingGroup(
+                    title = strings.clockAppearanceSection,
+                    summary = "${clockType.lowercase().replaceFirstChar(Char::uppercase)} • ${Atmosphere.fromId(atmosphereName).displayName}",
+                    expanded = expandedSettingsSection == "appearance",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "appearance") "" else "appearance" },
+                ) {
                     SettingLabel(label = strings.clockTypeLabel, horizontalPadding = 0.dp)
-                    ClockTypeSelector(selected = clockType, onSelect = { scope.launch { appSettings.setClockType(it) } }, horizontalPadding = 0.dp)
+                    ClockTypeSelector(selected = clockType, language = appLanguage, onSelect = { scope.launch { appSettings.setClockType(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     SettingLabel(label = strings.clockColorLabel, horizontalPadding = 0.dp)
-                    ColorPicker(colors = CLOCK_COLOR_PRESETS, selectedColor = Color(clockColor.toInt()), onColorSelected = { scope.launch { appSettings.setClockColor(it.toArgb().toLong() and 0xFFFFFFFFL) } }, horizontalPadding = 0.dp)
+                    ColorPicker(colors = CLOCK_COLOR_PRESETS, selectedColor = Color(clockColor.toInt()), onColorSelected = { scope.launch { appSettings.setClockColor(it.toArgb().toLong() and 0xFFFFFFFFL); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    SettingLabel(label = strings.nightPaletteLabel, horizontalPadding = 0.dp)
+                    NightPaletteSelector(
+                        selected = nightClockPalette,
+                        language = appLanguage,
+                        onSelect = { palette -> scope.launch { appSettings.setClockNightPalette(palette.id); appSettings.markCustomized() } },
+                    )
+                    SettingLabel(label = strings.clockPreviewLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to strings.clockPreviewDayLabel, true to strings.clockPreviewNightLabel).forEach { (night, label) ->
+                            val selectedPreview = previewNight == night
+                            Box(
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                                    .background(if (selectedPreview) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (selectedPreview) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                                    .clickable { previewNight = night },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(label, color = if (selectedPreview) AccentBlue else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                        }
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF080B14)).border(1.dp, DividerColor, RoundedCornerShape(12.dp)),
+                    ) {
+                        ClockDisplay(
+                            clockType = ClockType.entries.firstOrNull { it.name == clockType } ?: ClockType.FLIP,
+                            modifier = Modifier.fillMaxSize(),
+                            textColor = if (previewNight) NightClockPalette.fromId(nightClockPalette).color else Color(clockColor.toInt()),
+                            showSeconds = false,
+                            binaryMode = binaryMode,
+                            language = appLanguage,
+                            isNeon = neonModeEnabled,
+                            reducedMotion = true,
+                        )
+                    }
                     
                     Spacer(modifier = Modifier.height(12.dp))
-                    SettingSwitch(label = strings.neonModeLabel, checked = neonModeEnabled, onCheckedChange = { scope.launch { appSettings.setNeonModeEnabled(it) } }, horizontalPadding = 0.dp)
-                    SettingSwitch(label = strings.showSecondsLabel, checked = showSeconds, onCheckedChange = { scope.launch { appSettings.setShowSeconds(it) } }, horizontalPadding = 0.dp)
+                    SettingSwitch(label = strings.neonModeLabel, checked = neonModeEnabled, onCheckedChange = { scope.launch { appSettings.setNeonModeEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    Text(strings.clockNeonHint, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                    SettingSwitch(label = strings.showSecondsLabel, checked = showSeconds, onCheckedChange = { scope.launch { appSettings.setShowSeconds(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
 
-                    if (clockType == "BINARY") {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider(color = DividerColor.copy(alpha = 0.5f), thickness = 0.5.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = strings.binarySettingsLabel.uppercase(), color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
+                    SettingLabel(label = strings.backgroundSection, horizontalPadding = 0.dp)
+                    AtmosphereGallery(selected = atmosphereName, onSelect = { scope.launch { appSettings.setAtmosphereName(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    if (atmosphereName == Atmosphere.AURORA.name) {
+                        Text(
+                            text = strings.auroraDescription,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        SettingLabel(label = strings.auroraMotionLabel, horizontalPadding = 0.dp)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("BINARY" to (if(appLanguage == "IT") "Binario" else "Binary"), "BCD" to "BCD").forEach { (code, label) ->
-                                val isSelected = binaryMode == code
-                                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { scope.launch { appSettings.setBinaryClockMode(code) } }.padding(8.dp), contentAlignment = Alignment.Center) {
-                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                            listOf(
+                                AuroraMotion.CALM to strings.auroraCalm,
+                                AuroraMotion.NORMAL to strings.auroraNormal,
+                                AuroraMotion.OFF to strings.auroraOff,
+                            ).forEach { (motion, label) ->
+                                val selected = AuroraMotion.fromId(auroraMotionId) == motion
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (selected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                appSettings.setAuroraMotion(motion.id)
+                                                appSettings.markCustomized()
+                                            }
+                                        }
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, color = if (selected) AccentBlue else TextPrimary, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    SettingLabel(label = strings.backgroundSection, horizontalPadding = 0.dp)
-                    AtmosphereGallery(selected = atmosphereName, onSelect = { scope.launch { appSettings.setAtmosphereName(it) } }, horizontalPadding = 0.dp)
+                // ─── 2B. LOCAL PHOTO SLIDESHOW ───
+                SettingGroup(
+                    title = strings.localPhotosSection,
+                    summary = strings.photoCountsLabel.format(photoStatus.selectedCount, photoStatus.validCount, photoStatus.revokedCount),
+                    expanded = expandedSettingsSection == "photos",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "photos") "" else "photos" },
+                ) {
+                    SettingSwitch(
+                        label = strings.photoSlideshowEnabledLabel,
+                        checked = photoSlideshowEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                appSettings.setPhotoSlideshowEnabled(enabled)
+                                appSettings.markCustomized()
+                            }
+                        },
+                        horizontalPadding = 0.dp,
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.photoCountsLabel.format(
+                            photoStatus.selectedCount,
+                            photoStatus.validCount,
+                            photoStatus.revokedCount,
+                        ),
+                        color = if (photoStatus.revokedCount > 0) Color(0xFFFFB74D) else TextSecondary,
+                        fontSize = 11.sp,
+                    )
+
+                    if (photoSlideshowEnabled && redNightModeEnabled) {
+                        Text(
+                            text = strings.photoRedNightSuppressed,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoSlideshowEnabled && photoStatus.validCount == 0 &&
+                        photoValidationState == MainScreenViewModel.PhotoValidationState.IDLE) {
+                        Text(
+                            text = strings.photoNoValidFallback,
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoValidationState == MainScreenViewModel.PhotoValidationState.CHECKING) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(text = strings.photoValidationInProgress, color = AccentBlue, fontSize = 11.sp)
+                            TextButton(onClick = onCancelPhotoValidation, modifier = Modifier.heightIn(min = 28.dp)) {
+                                Text(text = strings.photoValidationCancel, color = AccentBlue, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (photoValidationState == MainScreenViewModel.PhotoValidationState.TIMED_OUT ||
+                        photoValidationState == MainScreenViewModel.PhotoValidationState.CANCELLED) {
+                        Text(
+                            text = strings.photoValidationTimeout,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (photoPickerLimitHit) {
+                        Text(
+                            text = strings.photoPickerMaxNotice,
+                            color = Color(0xFFFFB74D),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            strings.photoPickFilesLabel to {
+                                multiplePhotoLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            strings.photoPickFolderLabel to { treePickerLauncher.launch(null) },
+                        ).forEach { (label, action) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(AccentBlue.copy(alpha = 0.2f))
+                                    .border(1.dp, AccentBlue, RoundedCornerShape(8.dp))
+                                    .clickable(onClick = { action() })
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = strings.photoPickerMaxNotice,
+                        color = TextSecondary,
+                        fontSize = 10.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            strings.photoRemoveSelectedLabel to {
+                                scope.launch {
+                                    appSettings.setPhotoUris(emptyList())
+                                    appSettings.markCustomized()
+                                }
+                            },
+                            strings.photoClearAllLabel to {
+                                scope.launch {
+                                    appSettings.clearLocalPhotos()
+                                    onClearLocalPhotos()
+                                    appSettings.markCustomized()
+                                }
+                            },
+                        ).forEach { (label, action) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SurfaceBg)
+                                    .border(1.dp, DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable(onClick = { action() })
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = strings.photoIntervalLabel.format(intervalDraft.toInt()),
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                    )
+                    Slider(
+                        value = intervalDraft,
+                        onValueChange = { intervalDraft = it },
+                        onValueChangeFinished = {
+                            scope.launch {
+                                appSettings.setPhotoIntervalSeconds(intervalDraft.toInt())
+                                appSettings.markCustomized()
+                            }
+                        },
+                        valueRange = PhotoSlideshowLogic.MIN_INTERVAL_SECONDS.toFloat()..PhotoSlideshowLogic.MAX_INTERVAL_SECONDS.toFloat(),
+                    )
+                    SettingSwitch(
+                        label = strings.photoKenBurnsLabel,
+                        checked = photoKenBurnsEnabled,
+                        onCheckedChange = { enabled ->
+                            scope.launch {
+                                appSettings.setPhotoKenBurnsEnabled(enabled)
+                                appSettings.markCustomized()
+                            }
+                        },
+                        horizontalPadding = 0.dp,
+                    )
                 }
 
                 // ─── 3. WIDGETS & FEATURES ───
-                SettingGroup(title = strings.widgetsFeaturesSection) {
+                SettingGroup(
+                    title = strings.dashboardSection,
+                    summary = strings.dashboardEditHint,
+                    expanded = expandedSettingsSection == "dashboard",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "dashboard") "" else "dashboard" },
+                ) {
                     SettingLabel(label = if(appLanguage == "IT") "GESTIONE WIDGET" else "WIDGET MANAGEMENT", horizontalPadding = 0.dp)
                     WidgetManagerList(
                         currentOrder = widgetOrder,
-                        onOrderChange = { scope.launch { appSettings.setWidgetOrder(it) } },
                         onToggle = { id, enabled ->
                             scope.launch {
+                                appSettings.markCustomized()
                                 when(id) {
                                     "WORLD_CLOCK" -> appSettings.setWorldClockEnabled(enabled)
                                     "STATS" -> appSettings.setStatsEnabled(enabled)
@@ -329,6 +737,7 @@ fun SettingsPanel(
                                     "COUNTDOWN" -> appSettings.setCountdownEnabled(enabled)
                                     "RADIO" -> appSettings.setRadioEnabled(enabled)
                                     "LYRICS" -> appSettings.setLyricsEnabled(enabled)
+                                    "CRYPTO" -> appSettings.setCryptoEnabled(enabled)
                                 }
                             }
                         },
@@ -346,9 +755,123 @@ fun SettingsPanel(
                             "COUNTDOWN" to countdownEnabled,
                             "RADIO" to radioEnabled,
                             "LYRICS" to lyricsEnabled,
+                            "CRYPTO" to cryptoEnabled,
                         ),
                         appLanguage = appLanguage
                     )
+                    Button(
+                        onClick = onEditDashboard,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp),
+                        shape = RoundedCornerShape(10.dp),
+                    ) {
+                        Text(strings.reorderWidgetsLabel)
+                    }
+                }
+
+                SettingGroup(
+                    title = strings.contentSection,
+                    summary = "${strings.newsSection}: ${if (newsEnabled) strings.onLabel else strings.offLabel} • ${strings.cryptoSection}: ${if (cryptoEnabled) strings.onLabel else strings.offLabel}",
+                    expanded = expandedSettingsSection == "content",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "content") "" else "content" },
+                ) {
+                    if (cryptoEnabled) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        SettingLabel(label = if(appLanguage == "IT") "IMPOSTAZIONI CRYPTO" else "CRYPTO SETTINGS", horizontalPadding = 0.dp)
+                        
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(text = if(appLanguage == "IT") "Valuta" else "Currency", color = TextSecondary, fontSize = 11.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("EUR" to "EUR (€)", "USD" to "USD ($)").forEach { (code, label) ->
+                                val isSelected = cryptoCurrency.equals(code, true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable { scope.launch { appSettings.setCryptoCurrency(code) } }
+                                        .padding(8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = if(appLanguage == "IT") "Coin visibili (Seleziona 1-6)" else "Visible Coins (Select 1-6)", color = TextSecondary, fontSize = 11.sp)
+                        
+                        val allCoins = CryptoLogic.SUPPORTED_COINS
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            allCoins.chunked(3).forEach { rowCoins ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    rowCoins.forEach { coin ->
+                                        val isSelected = cryptoCoins.contains(coin.symbol)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSelected) AccentBlue.copy(alpha = 0.25f) else SurfaceBg)
+                                                .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val mutable = cryptoCoins.toMutableSet()
+                                                    if (isSelected) {
+                                                        if (mutable.size > 1) {
+                                                            mutable.remove(coin.symbol)
+                                                            scope.launch { appSettings.setCryptoCoins(mutable) }
+                                                        }
+                                                    } else {
+                                                        if (mutable.size < 6) {
+                                                            mutable.add(coin.symbol)
+                                                            scope.launch { appSettings.setCryptoCoins(mutable) }
+                                                        }
+                                                    }
+                                                }
+                                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = coin.symbol,
+                                                color = if (isSelected) AccentBlue else TextSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = strings.cryptoRefreshLabel, color = TextSecondary, fontSize = 11.sp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5, 15, 30, 60).forEach { minutes ->
+                                val isSelected = cryptoRefreshMinutes == minutes
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 36.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable { scope.launch { appSettings.setCryptoRefreshMinutes(minutes) } }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = "${minutes}m", color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SettingSwitch(
+                            label = strings.cryptoShow24hLabel,
+                            checked = cryptoShow24h,
+                            onCheckedChange = { scope.launch { appSettings.setCryptoShow24hChange(it) } },
+                            horizontalPadding = 0.dp,
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -473,21 +996,136 @@ fun SettingsPanel(
                     Spacer(modifier = Modifier.height(8.dp))
                     
                     SettingSwitch(label = strings.batteryEnabledLabel, checked = batteryEnabled, onCheckedChange = { scope.launch { appSettings.setBatteryEnabled(it) } }, horizontalPadding = 0.dp)
+                    SettingSwitch(label = strings.newsEnabledLabel, checked = newsEnabled, onCheckedChange = { scope.launch { appSettings.setNewsEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    if (newsEnabled) {
+                        SettingLabel(label = strings.tickerSpeedLabel, horizontalPadding = 0.dp)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                TickerSpeed.SLOW to strings.tickerSpeedSlow,
+                                TickerSpeed.NORMAL to strings.tickerSpeedNormal,
+                                TickerSpeed.FAST to strings.tickerSpeedFast,
+                            ).forEach { (speed, label) ->
+                                val isSelected = tickerSpeed == speed
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                appSettings.setNewsTickerSpeed(speed.id)
+                                                appSettings.markCustomized()
+                                            }
+                                        }
+                                        .padding(vertical = 6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                        TextButton(onClick = onNewsRefresh) {
+                            Text(strings.newsRefreshButton, color = AccentBlue, fontSize = 12.sp)
+                        }
+                    }
                 }
 
                 // ─── 4. DISPLAY OPTIONS ───
-                SettingGroup(title = strings.displayOptionsSection) {
-                    SettingSwitch(label = strings.nightShiftLabel, checked = nightShiftEnabled, onCheckedChange = { scope.launch { appSettings.setNightShiftEnabled(it) } }, horizontalPadding = 0.dp)
+                SettingGroup(
+                    title = strings.screenSection,
+                    summary = when {
+                        redNightModeEnabled -> strings.redNightModeLabel
+                        powerSaverEnabled -> strings.powerSaverLabel
+                        else -> strings.displayDensityLabel + ": " + displayDensityRaw.lowercase()
+                    },
+                    expanded = expandedSettingsSection == "screen",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "screen") "" else "screen" },
+                ) {
+                    SettingLabel(label = strings.displayDensityLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            DisplayDensity.COMPACT.id to strings.densityCompact,
+                            DisplayDensity.COMFORTABLE.id to strings.densityComfortable,
+                            DisplayDensity.LARGE.id to strings.densityLarge,
+                        ).forEach { (id, label) ->
+                            val isSelected = displayDensityRaw == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable { scope.launch { appSettings.setDisplayDensity(id); appSettings.markCustomized() } }
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = if (screenBrightness < 0f) "${strings.brightnessLabel}: ${strings.brightnessAuto}" else "${strings.brightnessLabel}: ${(screenBrightness * 100).roundToInt()}%",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                        )
+                        TextButton(onClick = { scope.launch { appSettings.setScreenBrightness(-1f); appSettings.markCustomized() } }) {
+                            Text(strings.brightnessAuto, color = AccentBlue, fontSize = 11.sp)
+                        }
+                    }
+                    Slider(
+                        value = if (screenBrightness < 0f) 0.55f else screenBrightness.coerceIn(0.05f, 1.0f),
+                        onValueChange = { scope.launch { appSettings.setScreenBrightness(it); appSettings.markCustomized() } },
+                        valueRange = 0.05f..1.0f,
+                    )
+                    SettingSwitch(label = strings.gestureBrightnessLabel, checked = gestureBrightnessEnabled, onCheckedChange = { scope.launch { appSettings.setGestureBrightnessEnabled(it) } }, horizontalPadding = 0.dp)
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SettingLabel(label = strings.keepAwakeLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            KeepAwakeMode.OFF.id to strings.keepAwakeOff,
+                            KeepAwakeMode.WHILE_CHARGING.id to strings.keepAwakeCharging,
+                            KeepAwakeMode.ALWAYS.id to strings.keepAwakeAlways,
+                        ).forEach { (id, label) ->
+                            val isSelected = keepAwakeModeRaw == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 42.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable { scope.launch { appSettings.setKeepAwakeMode(id); appSettings.markCustomized() } }
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingSwitch(label = strings.redNightModeLabel, checked = redNightModeEnabled, onCheckedChange = { scope.launch { appSettings.setRedNightModeEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+                    SettingSwitch(label = strings.redNightWithScheduleLabel, checked = redNightWithSchedule, onCheckedChange = { scope.launch { appSettings.setRedNightWithSchedule(it) } }, horizontalPadding = 0.dp)
+                    SettingSwitch(label = strings.powerSaverLabel, checked = powerSaverEnabled, onCheckedChange = { scope.launch { appSettings.setPowerSaverEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
+
+                    SettingSwitch(label = strings.dimScheduleLabel, checked = nightShiftEnabled, onCheckedChange = { scope.launch { appSettings.setNightShiftEnabled(it); appSettings.markCustomized() } }, horizontalPadding = 0.dp)
                     if (nightShiftEnabled) {
                         Column(modifier = Modifier.padding(top = 4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(strings.nightStartLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                Slider(value = nightStart.toFloat(), onValueChange = { scope.launch { appSettings.setNightModeStart(it.toInt()) } }, valueRange = 0f..23f, steps = 23, modifier = Modifier.weight(2f))
+                                Slider(value = nightStart.toFloat(), onValueChange = { scope.launch { appSettings.setNightModeStart(it.toInt()) } }, valueRange = 0f..23f, steps = 22, modifier = Modifier.weight(2f))
                                 Text("$nightStart:00", color = TextPrimary, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(strings.nightEndLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
-                                Slider(value = nightEnd.toFloat(), onValueChange = { scope.launch { appSettings.setNightModeEnd(it.toInt()) } }, valueRange = 0f..23f, steps = 23, modifier = Modifier.weight(2f))
+                                Slider(value = nightEnd.toFloat(), onValueChange = { scope.launch { appSettings.setNightModeEnd(it.toInt()) } }, valueRange = 0f..23f, steps = 22, modifier = Modifier.weight(2f))
                                 Text("$nightEnd:00", color = TextPrimary, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -496,28 +1134,181 @@ fun SettingsPanel(
                             }
                         }
                     }
+
+                    SettingSwitch(label = strings.idleDimLabel, checked = idleDimEnabled, onCheckedChange = { scope.launch { appSettings.setIdleDimEnabled(it) } }, horizontalPadding = 0.dp)
+                    if (idleDimEnabled) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 2, 5).forEach { mins ->
+                                val isSelected = idleDimMinutes == mins
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                        .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                        .clickable { scope.launch { appSettings.setIdleDimMinutes(mins) } }
+                                        .padding(6.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(strings.idleDimMinutesLabel.format(mins), color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    SettingSwitch(label = strings.sleepScheduleLabel, checked = sleepScheduleEnabled, onCheckedChange = { scope.launch { appSettings.setSleepScheduleEnabled(it) } }, horizontalPadding = 0.dp)
+                    if (sleepScheduleEnabled) {
+                        Column(modifier = Modifier.padding(top = 4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(strings.sleepStartLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Slider(value = sleepStartHour.toFloat(), onValueChange = { scope.launch { appSettings.setSleepStartHour(it.toInt()) } }, valueRange = 0f..23f, steps = 22, modifier = Modifier.weight(2f))
+                                Text("$sleepStartHour:00", color = TextPrimary, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(strings.sleepEndLabel, color = TextSecondary, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                                Slider(value = sleepEndHour.toFloat(), onValueChange = { scope.launch { appSettings.setSleepEndHour(it.toInt()) } }, valueRange = 0f..23f, steps = 22, modifier = Modifier.weight(2f))
+                                Text("$sleepEndHour:00", color = TextPrimary, fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp))
+                            }
+                            SettingSwitch(label = strings.allowScreenOffInSleepLabel, checked = allowScreenOffInSleep, onCheckedChange = { scope.launch { appSettings.setAllowScreenOffInSleep(it) } }, horizontalPadding = 0.dp)
+                        }
+                    }
+
                     SettingSwitch(label = strings.antiBurnInLabel, checked = antiBurnInEnabled, onCheckedChange = { scope.launch { appSettings.setAntiBurnInEnabled(it) } }, horizontalPadding = 0.dp)
                     SettingSwitch(label = strings.sunriseModeLabel, checked = sunriseModeEnabled, onCheckedChange = { scope.launch { appSettings.setSunriseModeEnabled(it) } }, horizontalPadding = 0.dp)
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = versionLabel,
-                    color = TextSecondary.copy(alpha = 0.5f),
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                SettingGroup(
+                    title = strings.advancedSection,
+                    summary = strings.autostartSection,
+                    expanded = expandedSettingsSection == "advanced",
+                    onToggle = { expandedSettingsSection = if (expandedSettingsSection == "advanced") "" else "advanced" },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AccentBlue.copy(alpha = 0.15f))
+                            .border(1.dp, AccentBlue.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .clickable { showAutostartGuide = true }
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = strings.autostartGuideButton.uppercase(), color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = strings.autostartLimitNote,
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SettingLabel(label = strings.autostartOnChargeSceneLabel, horizontalPadding = 0.dp)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val chargeChoices = listOf(
+                            "NONE" to strings.autostartChargeNone,
+                            DashboardScene.MORNING.id to strings.sceneMorning,
+                            DashboardScene.NIGHT.id to strings.sceneNight,
+                        )
+                        chargeChoices.forEach { (id, label) ->
+                            val isSelected = chargeDockScene == id
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 40.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg)
+                                    .border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp))
+                                    .clickable { scope.launch { appSettings.setChargeDockScene(id) } }
+                                    .padding(6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) AccentBlue else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+
+                    if (clockType == "BINARY") {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(color = DividerColor.copy(alpha = 0.5f), thickness = 0.5.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = strings.binarySettingsLabel.uppercase(), color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("BINARY" to (if(appLanguage == "IT") "Binario" else "Binary"), "BCD" to "BCD").forEach { (code, label) ->
+                                val isSelected = binaryMode == code
+                                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { scope.launch { appSettings.setBinaryClockMode(code) } }.padding(8.dp), contentAlignment = Alignment.Center) {
+                                    Text(text = label, color = if (isSelected) AccentBlue else TextSecondary, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = versionLabel,
+                        color = TextSecondary.copy(alpha = 0.5f),
+                        fontSize = 10.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(32.dp))
             }
         }
+    }
+
+    SceneConfirmationDialog(
+        pendingScene = pendingSceneConfirm,
+        strings = strings,
+        onConfirm = { scene ->
+            pendingSceneConfirm = null
+            scope.launch { appSettings.applyScenePreset(scene) }
+        },
+        onDismiss = { pendingSceneConfirm = null },
+    )
+
+    if (showAutostartGuide) {
+        AlertDialog(
+            onDismissRequest = { showAutostartGuide = false },
+            containerColor = PanelBg,
+            title = {
+                Text(strings.autostartOnboardingTitle, color = TextPrimary, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(strings.autostartOnboardingSteps, color = TextPrimary.copy(alpha = 0.85f), fontSize = 13.sp, lineHeight = 19.sp)
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showAutostartGuide = false
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_DREAM_SETTINGS))
+                    } catch (_: Exception) {}
+                }) {
+                    Text(strings.openDreamSettings)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAutostartGuide = false }) {
+                    Text(strings.close, color = TextSecondary)
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun WidgetManagerList(
     currentOrder: List<String>,
-    onOrderChange: (List<String>) -> Unit,
     onToggle: (String, Boolean) -> Unit,
     states: Map<String, Boolean>,
     appLanguage: String
@@ -544,7 +1335,7 @@ private fun WidgetManagerList(
             .padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        currentOrder.forEachIndexed { index, id ->
+        currentOrder.forEach { id ->
             val isEnabled = states[id] ?: false
             
             Row(
@@ -578,60 +1369,49 @@ private fun WidgetManagerList(
                     modifier = Modifier.weight(1f).padding(start = 4.dp)
                 )
                 
-                // 3. Reorder Arrows
-                Row {
-                    if (index > 0) {
-                        IconButton(
-                            modifier = Modifier.size(28.dp),
-                            onClick = {
-                                val newList = currentOrder.toMutableList()
-                                val item = newList.removeAt(index)
-                                newList.add(index - 1, item)
-                                onOrderChange(newList)
-                            }
-                        ) {
-                            Text("▲", color = if (isEnabled) AccentBlue else TextSecondary.copy(alpha = 0.3f), fontSize = 12.sp)
-                        }
-                    }
-                    if (index < (currentOrder.size - 1)) {
-                        IconButton(
-                            modifier = Modifier.size(28.dp),
-                            onClick = {
-                                val newList = currentOrder.toMutableList()
-                                val item = newList.removeAt(index)
-                                newList.add(index + 1, item)
-                                onOrderChange(newList)
-                            }
-                        ) {
-                            Text("▼", color = if (isEnabled) AccentBlue else TextSecondary.copy(alpha = 0.3f), fontSize = 12.sp)
-                        }
-                    }
-                }
+
             }
         }
     }
 }
 
 @Composable
-private fun SettingGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingGroup(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(SurfaceBg.copy(alpha = 0.4f))
             .border(1.dp, DividerColor.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = title.uppercase(),
-            color = AccentBlue,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 1.sp,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-        content()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = AccentBlue, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (summary.isNotBlank()) {
+                    Text(summary, color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+            Text(if (expanded) "⌃" else "⌄", color = AccentBlue, fontSize = 20.sp)
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(content = content)
+        }
     }
 }
 
@@ -699,7 +1479,31 @@ private fun ColorPicker(colors: List<Pair<String, Color>>, selectedColor: Color,
 }
 
 @Composable
-private fun ClockTypeSelector(selected: String, onSelect: (String) -> Unit, horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp) {
+private fun NightPaletteSelector(selected: String, language: String, onSelect: (NightClockPalette) -> Unit) {
+    NightClockPalette.entries.chunked(2).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { palette ->
+                val chosen = palette.id == selected
+                Row(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (chosen) AccentBlue.copy(alpha = 0.14f) else SurfaceBg)
+                        .border(1.dp, if (chosen) AccentBlue else DividerColor, RoundedCornerShape(10.dp))
+                        .clickable { onSelect(palette) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Box(Modifier.size(18.dp).clip(CircleShape).background(palette.color))
+                    Text(palette.label(language), color = if (chosen) AccentBlue else TextPrimary, fontSize = 10.sp, maxLines = 2)
+                }
+            }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun ClockTypeSelector(selected: String, language: String, onSelect: (String) -> Unit, horizontalPadding: androidx.compose.ui.unit.Dp = 20.dp) {
     val types = ClockType.entries
     val rows = types.chunked(3)
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -708,7 +1512,7 @@ private fun ClockTypeSelector(selected: String, onSelect: (String) -> Unit, hori
                 rowTypes.forEach { clockType ->
                     val isSelected = selected == clockType.name
                     Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (isSelected) AccentBlue.copy(alpha = 0.2f) else SurfaceBg).border(1.dp, if (isSelected) AccentBlue else DividerColor, RoundedCornerShape(8.dp)).clickable { onSelect(clockType.name) }.padding(vertical = 8.dp, horizontal = 4.dp), contentAlignment = Alignment.Center) {
-                        Text(text = clockType.displayName.uppercase(), color = if (isSelected) AccentBlue else TextPrimary, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                        Text(text = clockType.label(language).uppercase(), color = if (isSelected) AccentBlue else TextPrimary, fontSize = 10.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                     }
                 }
             }

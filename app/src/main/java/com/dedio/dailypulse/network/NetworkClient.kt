@@ -45,7 +45,10 @@ object NetworkClient {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Connection Exception for $urlString: ${e.message}")
-                NetworkResult.Error(e.message ?: "Network Failure")
+                NetworkResult.Error(
+                    message = e.message ?: "Network Failure",
+                    kind = NetworkFailureKind.fromException(e),
+                )
             } finally {
                 connection?.disconnect()
             }
@@ -53,7 +56,34 @@ object NetworkClient {
     }
 }
 
+enum class NetworkFailureKind {
+    OFFLINE,
+    TIMEOUT,
+    SERVICE_UNAVAILABLE;
+
+    companion object {
+        fun fromException(error: Throwable): NetworkFailureKind = when (error) {
+            is java.net.SocketTimeoutException -> TIMEOUT
+            is java.net.UnknownHostException,
+            is java.net.ConnectException,
+            is java.net.NoRouteToHostException,
+            is java.net.SocketException -> OFFLINE
+            else -> SERVICE_UNAVAILABLE
+        }
+
+        fun fromHttpCode(code: Int): NetworkFailureKind = when (code) {
+            408, 504 -> TIMEOUT
+            else -> SERVICE_UNAVAILABLE
+        }
+    }
+}
+
 sealed class NetworkResult {
     data class Success(val data: String) : NetworkResult()
-    data class Error(val message: String, val code: Int? = null) : NetworkResult()
+    data class Error(
+        val message: String,
+        val code: Int? = null,
+        val kind: NetworkFailureKind = code?.let(NetworkFailureKind::fromHttpCode)
+            ?: NetworkFailureKind.SERVICE_UNAVAILABLE,
+    ) : NetworkResult()
 }

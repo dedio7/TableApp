@@ -47,6 +47,33 @@ class WidgetOrderMigrationTest {
         assertTrueContainsAllDefaults(merged)
     }
 
+    @Test
+    fun moveEnabledWidgetToIndex_reordersVisibleSlotsAndKeepsDisabledSlots() {
+        val order = listOf("WEATHER", "CALENDAR", "MEDIA", "TIMER", "CRYPTO")
+        val enabled = setOf("WEATHER", "MEDIA", "CRYPTO")
+
+        val moved = AppSettings.moveEnabledWidgetToIndex(order, "CRYPTO", 0, enabled, defaults = order)
+
+        assertEquals(listOf("CRYPTO", "CALENDAR", "WEATHER", "TIMER", "MEDIA"), moved.take(5))
+        assertEquals(order.filterNot { it in enabled }, moved.filterNot { it in enabled })
+        assertEquals(order.toSet(), moved.toSet())
+        assertEquals(moved.size, moved.distinct().size)
+    }
+
+    @Test
+    fun moveEnabledWidgetToIndex_clampsTargetAndDoesNotDuplicate() {
+        val moved = AppSettings.moveEnabledWidgetToIndex(
+            AppSettings.DEFAULT_WIDGET_ORDER,
+            "WEATHER",
+            100,
+            setOf("WEATHER", "CALENDAR"),
+            defaults = AppSettings.DEFAULT_WIDGET_ORDER,
+        )
+
+        assertEquals(listOf("CALENDAR", "WEATHER"), moved.filter { it in setOf("WEATHER", "CALENDAR") })
+        assertEquals(moved.size, moved.distinct().size)
+    }
+
     private fun assertTrueContainsAllDefaults(actual: List<String>) {
         assertEquals(AppSettings.DEFAULT_WIDGET_ORDER.toSet(), actual.toSet())
     }

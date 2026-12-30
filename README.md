@@ -4,12 +4,12 @@ DailyPulse is a modern Android application built with **Jetpack Compose** that b
 
 ## Features
 
-- **Widgets & Dashboards**: Weather, News Ticker, Calendar details, Battery status, Sunrise manager, and custom clock displays.
-- **Clock Collection**: Analog, Binary, Digital, Flip, Nixie, Pixel, Word clocks, and Enhanced Binary clock.
-- **Media & Radio**: Media controller and notification listener integration (e.g. Spotify), and radio streaming support.
-- **News Reader**: Real-time RSS/news feeds and visual news widgets.
-- **Inspiration & Discovery**: Daily discovery and inspiration feeds.
-- **Settings & Localization**: Comprehensive settings panel, widget ordering, and localization support.
+- **Desk and bedside dashboard**: Scenes for morning, work, night, and weekend, with clock, weather, calendar, and glanceable widgets.
+- **Appearance**: Original animated Aurora, other atmospheres, and an optional slideshow of locally selected photos.
+- **Widgets**: News ticker with slow, normal, and fast speeds; calendar agenda; local weather; live cryptocurrency quotes; media controls; quotes; and Discovery picks.
+- **Clock collection**: Analog, Binary/BCD, Digital, Flip, Nixie, Pixel, and Word clock styles.
+- **Media and radio**: Android media controls and optional web radio streams.
+- **Dashboard layout**: Reorder widgets from the dashboard with accessible move-up and move-down controls.
 
 ## Screenshots
 
@@ -37,8 +37,24 @@ To run unit tests:
 
 ## Privacy & Policy
 
-The privacy policy for DailyPulse is available locally in [privacy-policy/index.html](privacy-policy/index.html).
+The privacy policy for DailyPulse is available locally in [privacy-policy/index.html](privacy-policy/index.html). It describes direct requests to Open-Meteo, CoinGecko, iTunes RSS, public news feeds, and other optional widget services. Calendar data and selected local photo content stay on-device; DailyPulse has no user account or developer-operated content backend.
+
+## Support DailyPulse (outside the app)
+
+### Italiano
+
+Se DailyPulse ti è utile, puoi lasciare un contributo volontario. Il supporto non sblocca funzioni né cambia l’esperienza nell’app.
+
+https://buymeacoffee.com/dedio78
+
+### English
+
+If DailyPulse is useful to you, you can leave a voluntary contribution. Support does not unlock features or change the in-app experience.
+
+https://buymeacoffee.com/dedio78
+
+This support option is documented here for external channels only; it is not linked from the Android app or the Google Play listing.
 
 ## Project Status
 
-Current version: **1.3.4** (Active development / release hardening phase).
+Release candidate: **1.4.0** (versionCode 34; not published).

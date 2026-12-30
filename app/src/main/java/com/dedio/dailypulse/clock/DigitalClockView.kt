@@ -1,8 +1,14 @@
 package com.dedio.dailypulse.clock
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -27,6 +33,8 @@ fun DigitalClock(
     showSeconds: Boolean = true,
     isNeon: Boolean = false,
     isFullScreen: Boolean = false,
+    isPulse: Boolean = false,
+    reducedMotion: Boolean = false,
 ) {
     val hour = remember { mutableIntStateOf(0) }
     val minute = remember { mutableIntStateOf(0) }
@@ -44,10 +52,19 @@ fun DigitalClock(
         }
     }
 
+    val pulseAlpha = if (isPulse && !reducedMotion) {
+        val alpha by rememberInfiniteTransition(label = "pulseClock").animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2_800), RepeatMode.Reverse),
+            label = "pulseAlpha",
+        )
+        alpha
+    } else 1f
     val showColon = ((tick.longValue / 500L) % 2) == 0L
-    val dimColor = if (isNeon) Color(0xFF00E5FF).copy(alpha = 0.03f) else textColor.copy(alpha = 0.06f)
-    val segColor = if (isNeon) Color(0xFF00E5FF) else textColor
-    val accentColor = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
+    val dimColor = textColor.copy(alpha = if (isNeon) 0.04f else 0.06f)
+    val segColor = textColor
+    val accentColor = if (isPulse) textColor.copy(alpha = pulseAlpha) else textColor.copy(alpha = 0.82f)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val cw = size.width

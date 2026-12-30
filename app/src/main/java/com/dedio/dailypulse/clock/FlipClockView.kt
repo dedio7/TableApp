@@ -59,11 +59,11 @@ fun FlipClock(
     val panelColor = if (isNeon) Color(0xFF001A1A) else Color(0xFF1A1A2E)
     val panelTopColor = if (isNeon) Color(0xFF002222) else Color(0xFF22223A)
     val panelBottomColor = if (isNeon) Color(0xFF001515) else Color(0xFF151528)
-    val accentOrange = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
+    val accentOrange = textColor.copy(alpha = 0.82f)
     val dividerColor = Color(0xFF0D0D1A)
     val shadowColor = Color(0x66000000)
     
-    val flipTextColor = if (isNeon) Color(0xFF00E5FF) else textColor
+    val flipTextColor = textColor
 
     val digits = listOf(
         hour / 10, hour % 10,

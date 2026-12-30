@@ -43,9 +43,9 @@ fun PixelClock(
         }
     }
 
-    val pixelColor = if (isNeon) Color(0xFF00E5FF) else textColor
+    val pixelColor = textColor
     val dimColor = pixelColor.copy(alpha = 0.07f)
-    val accentColor = if (isNeon) Color(0xFFFF4081) else Color(0xFFE8722A)
+    val accentColor = textColor.copy(alpha = 0.82f)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val cw = size.width

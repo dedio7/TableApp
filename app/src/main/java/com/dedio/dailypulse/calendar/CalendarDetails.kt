@@ -1,6 +1,11 @@
 package com.dedio.dailypulse.calendar
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +58,32 @@ fun CalendarDetailsPanel(
     
     var editingEvent by remember { mutableStateOf<CalendarEvent?>(null) }
     var showEventDialog by remember { mutableStateOf(false) }
+    var pendingEditEvent by remember { mutableStateOf<CalendarEvent?>(null) }
+    var showWriteRationale by remember { mutableStateOf(false) }
+
+    val writePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            editingEvent = pendingEditEvent
+            showEventDialog = true
+        }
+        pendingEditEvent = null
+    }
+
+    fun requestWriteAccessOrOpen(targetEvent: CalendarEvent?) {
+        val hasWrite = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.WRITE_CALENDAR
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasWrite) {
+            editingEvent = targetEvent
+            showEventDialog = true
+        } else {
+            pendingEditEvent = targetEvent
+            showWriteRationale = true
+        }
+    }
 
     if (!visible) return
 
@@ -79,7 +110,6 @@ fun CalendarDetailsPanel(
                     .background(Color(0xFF161B33))
                     .clickable(enabled = false) { }
                     .padding(if (isSmallHeight) 16.dp else 24.dp)
-                    // Ensure the whole dialog can scroll if content overflows the height
                     .verticalScroll(mainScrollState)
             ) {
                 // Header
@@ -89,16 +119,13 @@ fun CalendarDetailsPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = strings.settingsTitle,
+                        text = strings.calendarPanelTitle,
                         color = Color.White,
                         fontSize = if (isSmallHeight) 18.sp else 22.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    
-                    IconButton(onClick = { 
-                        editingEvent = null
-                        showEventDialog = true 
-                    }) {
+
+                    IconButton(onClick = { requestWriteAccessOrOpen(null) }) {
                         Text("＋", fontSize = 22.sp, color = Color.White)
                     }
                 }
@@ -132,13 +159,22 @@ fun CalendarDetailsPanel(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                                 contentPadding = PaddingValues(bottom = 8.dp)
                             ) {
-                                items(calendarState.events) { event ->
-                                    CalendarEventRow(event, onClick = {
-                                        if (event.id != -1L) {
-                                            editingEvent = event
-                                            showEventDialog = true
-                                        }
-                                    })
+                                if (calendarState.events.isEmpty()) {
+                                    item {
+                                        Text(
+                                            text = strings.noEventsLabel,
+                                            color = Color.White.copy(alpha = 0.6f),
+                                            fontSize = 13.sp,
+                                        )
+                                    }
+                                } else {
+                                    items(calendarState.events) { event ->
+                                        CalendarEventRow(event, onClick = {
+                                            if (event.id != -1L) {
+                                                requestWriteAccessOrOpen(event)
+                                            }
+                                        })
+                                    }
                                 }
                             }
                         }
@@ -166,13 +202,22 @@ fun CalendarDetailsPanel(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(bottom = 8.dp)
                     ) {
-                        items(calendarState.events) { event ->
-                            CalendarEventRow(event, onClick = {
-                                if (event.id != -1L) {
-                                    editingEvent = event
-                                    showEventDialog = true
-                                }
-                            })
+                        if (calendarState.events.isEmpty()) {
+                            item {
+                                Text(
+                                    text = strings.noEventsLabel,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 13.sp,
+                                )
+                            }
+                        } else {
+                            items(calendarState.events) { event ->
+                                CalendarEventRow(event, onClick = {
+                                    if (event.id != -1L) {
+                                        requestWriteAccessOrOpen(event)
+                                    }
+                                })
+                            }
                         }
                     }
                 }
@@ -213,6 +258,34 @@ fun CalendarDetailsPanel(
                         Toast.makeText(context, "Evento eliminato", Toast.LENGTH_SHORT).show()
                     }
                 }
+            )
+        }
+
+        if (showWriteRationale) {
+            AlertDialog(
+                onDismissRequest = {
+                    showWriteRationale = false
+                    pendingEditEvent = null
+                },
+                containerColor = Color(0xFF1A1A2E),
+                title = { Text(strings.calendarAddEvent, color = Color.White) },
+                text = { Text(strings.agendaWritePermissionExplanation, color = Color.White.copy(alpha = 0.8f)) },
+                confirmButton = {
+                    Button(onClick = {
+                        showWriteRationale = false
+                        writePermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                    }) {
+                        Text(strings.sceneApplyAction)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showWriteRationale = false
+                        pendingEditEvent = null
+                    }) {
+                        Text(strings.calendarCancel)
+                    }
+                },
             )
         }
     }
