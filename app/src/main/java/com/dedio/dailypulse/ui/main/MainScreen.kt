@@ -526,7 +526,7 @@ fun MainScreen(
         redNightActive = effectiveRedNightMode,
         palette = NightClockPalette.fromId(clockNightPaletteName),
     )
-    val effectiveNeon = neonModeEnabled
+    val effectiveNeon = neonModeEnabled && !effectiveRedNightMode && !powerSaverEnabled
 
     var settingsOpen by remember { mutableStateOf(false) }
     var isDashboardEditing by remember { mutableStateOf(false) }

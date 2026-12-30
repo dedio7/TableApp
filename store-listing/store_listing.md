@@ -19,12 +19,12 @@ Caratteristiche principali:
 
 * **Scene:** Mattina, Lavoro, Notte e Weekend per adattare widget, luminosità e atmosfera.
 * **Orologi e sfondi:** stili Analogico, Binario/BCD, Digitale, Flip, Nixie, Pixel e Word clock; sfondi Aurora e atmosfere; slideshow di foto selezionate localmente.
-* **Dashboard:** attiva i widget, scegli la densità e riordinane la posizione dalla dashboard con i pulsanti sposta su/giù.
+* **Dashboard:** attiva i widget, scegli la densità e riordina dalla dashboard trascinando e usando i pulsanti sposta su/giù.
 * **Meteo e agenda:** previsioni Open-Meteo con città o GPS facoltativo; eventi del calendario Android visualizzati e gestiti sul dispositivo.
 * **Notizie:** ticker RSS con velocità Lenta, Normale e Veloce, oltre alle notizie visive.
 * **Crypto:** quotazioni di mercato da CoinGecko per le monete e la valuta selezionate. DailyPulse non compra, vende o custodisce criptovalute.
 * **Citazione e Discovery:** citazione del giorno e selezioni di film, album e serie dai feed pubblici iTunes RSS.
-* **Media e schermata:** controlli MediaSession, testi opzionali, stream radio predefiniti, screensaver Android, modalità notte e protezione anti burn-in.
+* **Media e schermata:** controlli MediaSession, testi opzionali, cinque stazioni radio predefinite e stazioni personalizzate HTTPS, screensaver Android, modalità notte e protezione anti burn-in.
 
 Privacy:
 
@@ -37,12 +37,12 @@ Key features:
 
 * **Scenes:** Morning, Work, Night, and Weekend presets for widgets, brightness, and atmosphere.
 * **Clocks and backgrounds:** Analog, Binary/BCD, Digital, Flip, Nixie, Pixel, and Word clock styles; Aurora and other atmospheres; a slideshow of locally selected photos.
-* **Dashboard:** Enable widgets, choose density, and reorder them from the dashboard with accessible move-up and move-down buttons.
+* **Dashboard:** Enable widgets, choose density, and reorder them from the dashboard by dragging or using accessible move-up and move-down buttons.
 * **Weather and calendar:** Open-Meteo forecasts using a city or optional GPS; Android calendar events viewed and managed on the device.
 * **News:** RSS ticker with Slow, Normal, and Fast speeds, plus visual news.
 * **Crypto:** CoinGecko market quotes for selected coins and currency. DailyPulse does not buy, sell, or hold cryptocurrency.
 * **Inspiration and Discovery:** A daily quote and film, album, and TV picks from public iTunes RSS feeds.
-* **Media and display:** MediaSession controls, optional lyrics, preset web-radio streams, Android screensaver, night mode, and anti burn-in protection.
+* **Media and display:** MediaSession controls, optional lyrics, five preset web-radio stations and custom HTTPS streams, Android screensaver, night mode, and anti burn-in protection.
 
 Privacy:
 

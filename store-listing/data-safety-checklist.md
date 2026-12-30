@@ -11,7 +11,7 @@ Use this as evidence for Alfredo's later Play Console review. Confirm the curren
 - **Financial info:** the Crypto widget requests public market quotes from CoinGecko using selected coin IDs and currency. It has no wallet, holdings, trading, or payment feature.
 - **News and Discovery:** enabled RSS sources receive feed requests. Discovery requests public iTunes RSS using the selected storefront. No account identifier is sent by these features.
 - **Media/lyrics:** LRCLIB receives the current track title and artist only when the lyrics widget is used. Media controls use Android MediaSession.
-- **Quotes and links:** ZenQuotes and (for translation) MyMemory may receive quote text; Wikipedia is contacted by On This Day. Radio stream providers are contacted only when playback starts.
+- **Quotes and links:** ZenQuotes and (for translation) MyMemory may receive quote text; Wikipedia is contacted by On This Day. A selected preset radio provider or a user-entered HTTPS stream is contacted only when playback starts. No billing SDK, in-app purchases, or tip jar is included in this RC.
 
 ## Before completing the form
 

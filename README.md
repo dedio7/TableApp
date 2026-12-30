@@ -57,4 +57,4 @@ This support option is documented here for external channels only; it is not lin
 
 ## Project Status
 
-Current version: **1.3.4** (Active development / release hardening phase).
+Release candidate: **1.4.0** (versionCode 34; not published).
