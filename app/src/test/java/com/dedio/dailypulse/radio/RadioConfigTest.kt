@@ -20,7 +20,17 @@ class RadioConfigTest {
         val decoded = RadioConfig.decode(RadioConfig.encode(listOf(station, station)))
 
         assertEquals(listOf(station), decoded)
-        assertEquals(listOf(RadioConfig.presets.single(), station), RadioConfig.allStations(decoded))
+        assertEquals(RadioConfig.presets + station, RadioConfig.allStations(decoded))
+    }
+
+    @Test
+    fun presetCatalogIncludesRequestedStationsWithSecureUrls() {
+        assertEquals(
+            setOf("radio-rock", "virgin-radio", "radio-105", "rtl-1025", "kexp-64"),
+            RadioConfig.presets.map(RadioStation::id).toSet(),
+        )
+        assertEquals(RadioConfig.presets.size, RadioConfig.presets.map(RadioStation::id).distinct().size)
+        assert(RadioConfig.presets.all { it.streamUrl.startsWith("https://") })
     }
 
     @Test

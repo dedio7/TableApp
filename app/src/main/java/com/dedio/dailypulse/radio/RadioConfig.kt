@@ -20,12 +20,11 @@ object RadioConfig {
     private val json = Json { ignoreUnknownKeys = true }
 
     val presets = listOf(
-        RadioStation(
-            id = "kexp-64",
-            name = "KEXP",
-            streamUrl = "https://kexp.streamguys1.com/kexp64.aac",
-            icon = "🌊",
-        ),
+        RadioStation("radio-rock", "Radio Rock", "https://rr.fluid.stream/RadioRockTV/livestream/playlist.m3u8", "🎸"),
+        RadioStation("virgin-radio", "Virgin Radio", "https://icecast.unitedradio.it/Virgin.mp3", "🎸"),
+        RadioStation("radio-105", "Radio 105", "https://icecast.unitedradio.it/Radio105.mp3", "🎵"),
+        RadioStation("rtl-1025", "RTL 102.5", "https://streamingv2.shoutcast.com/rtl-1025", "📻"),
+        RadioStation("kexp-64", "KEXP", "https://kexp.streamguys1.com/kexp64.aac", "🌊"),
     )
 
     fun validateUrl(raw: String): RadioUrlError? {
