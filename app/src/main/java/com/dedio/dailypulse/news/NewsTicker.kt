@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -361,16 +362,18 @@ private fun ScrollingNewsCanvas(
         if (textWidthPx > 0f) textWidthPx + gapPx else 2000f
     }
     val durationMs = remember(cycleDistance, tickerSpeed) {
-        ((cycleDistance / tickerSpeed.pxPerSecond) * 1000f).toInt().coerceAtLeast(4000)
+        tickerSpeed.durationMs(cycleDistance)
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "newsTicker")
-    val offsetX: State<Float> = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = -1f,
-        animationSpec = infiniteRepeatable(animation = tween(durationMillis = durationMs, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "tickerScroll"
-    )
+    // Re-key the transition so speed changes restart the current cycle immediately.
+    val offsetX: State<Float> = key(durationMs) {
+        rememberInfiniteTransition(label = "newsTicker-$durationMs").animateFloat(
+            initialValue = 0f,
+            targetValue = -1f,
+            animationSpec = infiniteRepeatable(animation = tween(durationMillis = durationMs, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+            label = "tickerScroll"
+        )
+    }
 
     if (textLayoutResult != null) {
         Canvas(modifier = Modifier.fillMaxWidth().height(50.dp)) {

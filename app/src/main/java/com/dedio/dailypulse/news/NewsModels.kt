@@ -17,6 +17,9 @@ enum class TickerSpeed(val id: String, val pxPerSecond: Float) {
     NORMAL("NORMAL", 55f),
     FAST("FAST", 85f);
 
+    fun durationMs(cycleDistancePx: Float): Int =
+        ((cycleDistancePx.coerceAtLeast(1f) / pxPerSecond) * 1000f).toInt().coerceAtLeast(250)
+
     companion object {
         fun fromId(id: String?): TickerSpeed {
             return entries.firstOrNull { it.id == id } ?: NORMAL
