@@ -11,17 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,8 +34,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dedio.dailypulse.background.AmbientBackground
@@ -66,6 +61,8 @@ import com.dedio.dailypulse.settings.DashboardScene
 import com.dedio.dailypulse.settings.DisplayDensity
 import com.dedio.dailypulse.settings.KeepAwakeMode
 import com.dedio.dailypulse.settings.SettingsPanel
+import com.dedio.dailypulse.settings.WidgetOrderLogic
+import com.dedio.dailypulse.settings.WidgetReorderDraft
 import com.dedio.dailypulse.stats.StatsWidget
 import com.dedio.dailypulse.sunrise.SunriseManager
 import com.dedio.dailypulse.timer.TimerWidget
@@ -154,48 +151,8 @@ private fun RenderWidget(
     density: DisplayDensity,
     lastInteraction: () -> Unit,
     strings: Strings,
-    isReorderMode: Boolean,
-    orderIndex: Int,
-    orderCount: Int,
-    isLandscape: Boolean,
-    onMoveWidget: (String, Int) -> Unit,
-    onPreviewMoveWidget: (String, Int) -> Unit,
-    onDragFinished: () -> Unit,
 ) {
-    val dragThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pointerInput(isReorderMode, widgetId, isLandscape, orderIndex) {
-                if (isReorderMode) {
-                    var accumulatedX = 0f
-                    var accumulatedY = 0f
-                    var moved = false
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { accumulatedX = 0f; accumulatedY = 0f; moved = false },
-                        onDragEnd = { if (moved) onDragFinished() },
-                        onDragCancel = { if (moved) onDragFinished() },
-                    ) { change, dragAmount ->
-                        change.consume()
-                        accumulatedX += dragAmount.x
-                        accumulatedY += dragAmount.y
-                        val horizontalWins = isLandscape && kotlin.math.abs(accumulatedX) > kotlin.math.abs(accumulatedY)
-                        val distance = if (horizontalWins) accumulatedX else accumulatedY
-                        if (kotlin.math.abs(distance) >= dragThresholdPx) {
-                            val direction = if (horizontalWins) {
-                                if (distance > 0) 1 else -1
-                            } else {
-                                val rowDirection = if (distance > 0) 1 else -1
-                                rowDirection * if (isLandscape) 2 else 1
-                            }
-                            onPreviewMoveWidget(widgetId, direction)
-                            moved = true
-                            if (horizontalWins) accumulatedX = 0f else accumulatedY = 0f
-                        }
-                    }
-                }
-            },
-    ) {
+    Box(modifier = Modifier.fillMaxWidth()) {
         when (widgetId) {
         "WORLD_CLOCK" -> WorldClockWidget(timeZones = worldClockCities, textColor = clockColor)
         "STATS" -> StatsWidget(textColor = clockColor)
@@ -236,56 +193,6 @@ private fun RenderWidget(
             redNightMode = redNightMode,
             density = density,
         )
-        }
-        if (isReorderMode) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color.Black.copy(alpha = 0.30f))
-                    .border(2.dp, Color(0xFFB388FF).copy(alpha = 0.75f), RoundedCornerShape(14.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
-            )
-            Row(
-                modifier = Modifier.align(Alignment.TopStart).zIndex(1f)
-                    .padding(6.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xEE101626)).border(1.dp, Color(0xFFB388FF), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("⠿  ${strings.dashboardEditHint}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .zIndex(1f)
-                    .clip(RoundedCornerShape(bottomStart = 12.dp))
-                    .background(Color(0xEE101626))
-                    .border(1.dp, Color(0xFFB388FF), RoundedCornerShape(bottomStart = 12.dp))
-                    .padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = strings.dashboardPositionLabel.format(orderIndex + 1, orderCount),
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                IconButton(
-                    onClick = { onMoveWidget(widgetId, -1) },
-                    enabled = orderIndex > 0,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveUpLabel },
-                ) { Text("↑", color = Color.White, fontSize = 20.sp) }
-                IconButton(
-                    onClick = { onMoveWidget(widgetId, 1) },
-                    enabled = orderIndex < orderCount - 1,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = strings.dashboardMoveDownLabel },
-                ) { Text("↓", color = Color.White, fontSize = 20.sp) }
-            }
         }
         if (widgetId == "INSPIRATION" || widgetId == "DISCOVERY") {
             Box(
@@ -530,16 +437,26 @@ fun MainScreen(
 
     var settingsOpen by remember { mutableStateOf(false) }
     var isDashboardEditing by remember { mutableStateOf(false) }
-    var dragPreviewOrder by remember(widgetOrder) { mutableStateOf(widgetOrder) }
-
-    fun moveWidgetPreview(id: String, direction: Int) {
-        dragPreviewOrder = AppSettings.moveEnabledWidgetInOrder(dragPreviewOrder, id, direction, enabledWidgetIds)
-    }
-
-    fun commitWidgetOrder() {
-        viewModel.setWidgetOrder(dragPreviewOrder)
-    }
+    // Fatto commits the whole draft once; Annulla restores the opening order + enabled states.
+    var openingDraft by remember { mutableStateOf(WidgetReorderDraft(widgetOrder, enabledWidgetIds)) }
+    var draft by remember { mutableStateOf(openingDraft) }
     var newsRefreshTrigger by remember { mutableIntStateOf(0) }
+
+    fun beginDashboardEdit() {
+        openingDraft = WidgetReorderDraft(widgetOrder, enabledWidgetIds)
+        draft = openingDraft
+        isDashboardEditing = true
+    }
+
+    fun commitDashboardEdit() {
+        viewModel.saveDashboardLayout(draft.order, draft.enabledIds)
+        isDashboardEditing = false
+    }
+
+    fun cancelDashboardEdit() {
+        draft = WidgetReorderDraft(WidgetOrderLogic.cancel(openingDraft.order), openingDraft.enabledIds)
+        isDashboardEditing = false
+    }
 
     val gearRotation by animateFloatAsState(
         targetValue = if (settingsOpen) 90f else 0f,
@@ -598,7 +515,7 @@ fun MainScreen(
                 }
 
                 // Left-edge vertical drag gesture for brightness (no special permissions needed)
-                if (!isDreamMode && gestureBrightnessEnabled) {
+                if (!isDreamMode && gestureBrightnessEnabled && !isDashboardEditing) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -622,7 +539,7 @@ fun MainScreen(
                 // Top-left Quick Controls HUD (Scenes, Brightness, Red Night, Eco, Keep Awake)
                 if (!isDreamMode) {
                     QuickControlsBar(
-                        visibleAlpha = controlsAlpha,
+                        visibleAlpha = if (isDashboardEditing) 1f else controlsAlpha,
                         activeScene = activeScene,
                         hasCustomSnapshot = hasCustomSnapshot,
                         screenBrightness = screenBrightness,
@@ -645,7 +562,9 @@ fun MainScreen(
                         },
                         onToggleRedNight = { viewModel.setRedNightMode(!effectiveRedNightMode) },
                         onTogglePowerSaver = { viewModel.setPowerSaver(!powerSaverEnabled) },
-                        onToggleLayoutEdit = { isDashboardEditing = !isDashboardEditing },
+                        onStartLayoutEdit = { beginDashboardEdit() },
+                        onFinishLayoutEdit = { commitDashboardEdit() },
+                        onCancelLayoutEdit = { cancelDashboardEdit() },
                         onCycleKeepAwake = {
                             val next = when (keepAwakeMode) {
                                 KeepAwakeMode.OFF -> KeepAwakeMode.WHILE_CHARGING
@@ -659,14 +578,14 @@ fun MainScreen(
                             .align(Alignment.TopStart)
                             .padding(
                                 top = if (isPortrait) 28.dp else 8.dp,
-                                end = 64.dp,
+                                end = if (isDashboardEditing) 8.dp else 64.dp,
                             )
                             .zIndex(10f),
                     )
                 }
 
                 // 1. Unified Energy Ring & Settings
-                if (!isDreamMode) {
+                if (!isDreamMode && !isDashboardEditing) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -749,7 +668,7 @@ fun MainScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .then(if (isDashboardEditing) Modifier else Modifier.verticalScroll(rememberScrollState()))
                             .padding(horizontal = 20.dp)
                             .padding(top = 88.dp, bottom = if (newsEnabled) 80.dp else 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -786,60 +705,82 @@ fun MainScreen(
                             }
                         }
                         DateWidget(textColor = clockColor, dateFormat = dateFormat, isFullScreen = !anyWidgetEnabled)
-                        Spacer(modifier = Modifier.height(24.dp))
-                        if (anyWidgetEnabled) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(widgetSpacing),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                dragPreviewOrder.forEach { widgetId ->
-                                    val enabled = when (widgetId) {
-                                        "WORLD_CLOCK" -> worldClockEnabled
-                                        "STATS" -> statsEnabled
-                                        "WEATHER" -> weatherEnabled
-                                        "CALENDAR" -> calendarEnabled
-                                        "MEDIA" -> mediaEnabled
-                                        "TIMER" -> timerEnabled
-                                        "INSPIRATION" -> inspirationEnabled
-                                        "DISCOVERY" -> discoveryEnabled
-                                        "ON_THIS_DAY" -> onThisDayEnabled
-                                        "VISUAL_NEWS" -> visualNewsEnabled
-                                        "COUNTDOWN" -> countdownEnabled
-                                        "RADIO" -> radioEnabled
-                                        "LYRICS" -> lyricsEnabled
-                                        "CRYPTO" -> cryptoEnabled
-                                        else -> false
-                                    }
-                                    if (enabled) {
-                                        RenderWidget(
-                                            widgetId = widgetId,
-                                            clockColor = clockColor,
-                                            weatherLat = weatherLat,
-                                            weatherLon = weatherLon,
-                                            weatherCity = weatherCity,
-                                            appLanguage = appLanguage,
-                                            countdownDate = countdownDate,
-                                            countdownLabel = countdownLabel,
-                                            worldClockCities = worldClockCities,
-                                            mediaInfo = mediaInfo,
-                                            isSmallHeight = isSmallHeight,
-                                            powerSaver = powerSaverEnabled,
-                                            redNightMode = effectiveRedNightMode,
-                                            density = displayDensity,
-                                            lastInteraction = { lastInteraction = System.currentTimeMillis() },
-                                            strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
-                                        )
+                        if (isDashboardEditing) {
+                            DashboardWidgetDragGrid(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                draft = draft,
+                                language = appLanguage,
+                                columns = 1,
+                                strings = strings,
+                                onOrderChanged = { draft = draft.copy(order = it) },
+                                onToggleWidget = { widgetId -> draft = draft.toggle(widgetId) },
+                                renderWidget = { widgetId ->
+                                    RenderWidget(
+                                        widgetId = widgetId,
+                                        clockColor = clockColor,
+                                        weatherLat = weatherLat,
+                                        weatherLon = weatherLon,
+                                        weatherCity = weatherCity,
+                                        appLanguage = appLanguage,
+                                        countdownDate = countdownDate,
+                                        countdownLabel = countdownLabel,
+                                        worldClockCities = worldClockCities,
+                                        mediaInfo = mediaInfo,
+                                        isSmallHeight = isSmallHeight,
+                                        powerSaver = powerSaverEnabled,
+                                        redNightMode = effectiveRedNightMode,
+                                        density = displayDensity,
+                                        lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                        strings = strings,
+                                    )
+                                },
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(24.dp))
+                            if (anyWidgetEnabled) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(widgetSpacing),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    widgetOrder.forEach { widgetId ->
+                                        val enabled = when (widgetId) {
+                                            "WORLD_CLOCK" -> worldClockEnabled
+                                            "STATS" -> statsEnabled
+                                            "WEATHER" -> weatherEnabled
+                                            "CALENDAR" -> calendarEnabled
+                                            "MEDIA" -> mediaEnabled
+                                            "TIMER" -> timerEnabled
+                                            "INSPIRATION" -> inspirationEnabled
+                                            "DISCOVERY" -> discoveryEnabled
+                                            "ON_THIS_DAY" -> onThisDayEnabled
+                                            "VISUAL_NEWS" -> visualNewsEnabled
+                                            "COUNTDOWN" -> countdownEnabled
+                                            "RADIO" -> radioEnabled
+                                            "LYRICS" -> lyricsEnabled
+                                            "CRYPTO" -> cryptoEnabled
+                                            else -> false
+                                        }
+                                        if (enabled) {
+                                            RenderWidget(
+                                                widgetId = widgetId,
+                                                clockColor = clockColor,
+                                                weatherLat = weatherLat,
+                                                weatherLon = weatherLon,
+                                                weatherCity = weatherCity,
+                                                appLanguage = appLanguage,
+                                                countdownDate = countdownDate,
+                                                countdownLabel = countdownLabel,
+                                                worldClockCities = worldClockCities,
+                                                mediaInfo = mediaInfo,
+                                                isSmallHeight = isSmallHeight,
+                                                powerSaver = powerSaverEnabled,
+                                                redNightMode = effectiveRedNightMode,
+                                                density = displayDensity,
+                                                lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                                strings = strings,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -898,8 +839,38 @@ fun MainScreen(
                             DateWidget(modifier = Modifier.wrapContentWidth(), textColor = clockColor, dateFormat = dateFormat, isFullScreen = !anyWidgetEnabled)
                             Spacer(modifier = Modifier.height(if (isSmallHeight) 12.dp else 24.dp))
                         }
-                        if (anyWidgetEnabled) {
-                            val activeWidgets = dragPreviewOrder.filter { widgetId ->
+                        if (isDashboardEditing) {
+                            DashboardWidgetDragGrid(
+                                modifier = Modifier.weight(2f).fillMaxHeight().padding(vertical = 4.dp),
+                                draft = draft,
+                                language = appLanguage,
+                                columns = 2,
+                                strings = strings,
+                                onOrderChanged = { draft = draft.copy(order = it) },
+                                onToggleWidget = { widgetId -> draft = draft.toggle(widgetId) },
+                                renderWidget = { widgetId ->
+                                    RenderWidget(
+                                        widgetId = widgetId,
+                                        clockColor = clockColor,
+                                        weatherLat = weatherLat,
+                                        weatherLon = weatherLon,
+                                        weatherCity = weatherCity,
+                                        appLanguage = appLanguage,
+                                        countdownDate = countdownDate,
+                                        countdownLabel = countdownLabel,
+                                        worldClockCities = worldClockCities,
+                                        mediaInfo = mediaInfo,
+                                        isSmallHeight = isSmallHeight,
+                                        powerSaver = powerSaverEnabled,
+                                        redNightMode = effectiveRedNightMode,
+                                        density = displayDensity,
+                                        lastInteraction = { lastInteraction = System.currentTimeMillis() },
+                                        strings = strings,
+                                    )
+                                },
+                            )
+                        } else if (anyWidgetEnabled) {
+                            val activeWidgets = widgetOrder.filter { widgetId ->
                                 when (widgetId) {
                                     "WORLD_CLOCK" -> worldClockEnabled
                                     "STATS" -> statsEnabled
@@ -953,16 +924,6 @@ fun MainScreen(
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -989,16 +950,6 @@ fun MainScreen(
                                             density = displayDensity,
                                             lastInteraction = { lastInteraction = System.currentTimeMillis() },
                                             strings = strings,
-                                            isReorderMode = isDashboardEditing,
-                                            orderIndex = dragPreviewOrder.filter { it in enabledWidgetIds }.indexOf(widgetId),
-                                            orderCount = enabledWidgetIds.size,
-                                            isLandscape = !isPortrait,
-                                            onMoveWidget = { id, direction ->
-                                                moveWidgetPreview(id, direction)
-                                                commitWidgetOrder()
-                                            },
-                                            onPreviewMoveWidget = ::moveWidgetPreview,
-                                            onDragFinished = ::commitWidgetOrder,
                                         )
                                     }
                                 }
@@ -1045,7 +996,7 @@ fun MainScreen(
                 onClearLocalPhotos = { viewModel.clearLocalPhotos() },
                 onEditDashboard = {
                     settingsOpen = false
-                    isDashboardEditing = true
+                    beginDashboardEdit()
                 },
             )
 

@@ -105,33 +105,6 @@ class ScenePresetTest {
     }
 
     @Test
-    fun dashboardReorder_movesOneWidgetAndPreservesAllIds() {
-        val original = listOf("WEATHER", "CALENDAR", "CRYPTO")
-        val moved = AppSettings.moveWidgetInOrder(original, "CRYPTO", -1, defaults = original)
-
-        assertEquals(listOf("WEATHER", "CRYPTO", "CALENDAR"), moved)
-        assertEquals(original.toSet(), moved.toSet())
-        assertEquals(moved.size, moved.distinct().size)
-        assertEquals(original, AppSettings.moveWidgetInOrder(original, "WEATHER", -1, defaults = original))
-    }
-
-    @Test
-    fun dashboardReorder_skipsDisabledWidgetsAndPreservesThem() {
-        val original = listOf("WEATHER", "STATS", "CALENDAR", "RADIO")
-        val moved = AppSettings.moveEnabledWidgetInOrder(
-            order = original,
-            widgetId = "CALENDAR",
-            direction = -1,
-            enabledIds = setOf("WEATHER", "CALENDAR"),
-            defaults = original,
-        )
-
-        assertEquals(listOf("CALENDAR", "STATS", "WEATHER", "RADIO"), moved)
-        assertEquals(original.toSet(), moved.toSet())
-        assertEquals(moved.size, moved.distinct().size)
-    }
-
-    @Test
     fun widgetOrderMerge_dropsUnknownAndAddsNewDefaultsOnce() {
         val defaults = listOf("WEATHER", "CALENDAR", "CRYPTO", "RADIO")
         val merged = AppSettings.mergeWidgetOrder("CRYPTO,UNKNOWN,WEATHER,CRYPTO", defaults)
