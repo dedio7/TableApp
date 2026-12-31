@@ -162,54 +162,6 @@ class AppSettings(private val context: Context) {
         }
 
         fun normalizeCryptoRefreshMinutes(minutes: Int): Int = minutes.coerceIn(5, 60)
-
-        fun moveWidgetInOrder(
-            order: List<String>,
-            widgetId: String,
-            direction: Int,
-            defaults: List<String> = DEFAULT_WIDGET_ORDER,
-        ): List<String> {
-            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
-            val from = merged.indexOf(widgetId)
-            if (from < 0) return merged
-            val to = (from + direction.coerceIn(-1, 1)).coerceIn(0, merged.lastIndex)
-            if (from == to) return merged
-            return merged.toMutableList().apply { add(to, removeAt(from)) }
-        }
-
-        fun moveEnabledWidgetInOrder(
-            order: List<String>,
-            widgetId: String,
-            direction: Int,
-            enabledIds: Set<String>,
-            defaults: List<String> = DEFAULT_WIDGET_ORDER,
-        ): List<String> {
-            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
-            val currentActive = merged.filter { it in enabledIds }
-            val from = currentActive.indexOf(widgetId)
-            if (from < 0) return merged
-            val to = (from + direction.coerceIn(-1, 1)).coerceIn(0, currentActive.lastIndex)
-            return moveEnabledWidgetToIndex(merged, widgetId, to, enabledIds, defaults)
-        }
-
-        /** Reorders enabled widgets in visual slots while leaving disabled IDs in their saved slots. */
-        fun moveEnabledWidgetToIndex(
-            order: List<String>,
-            widgetId: String,
-            targetActiveIndex: Int,
-            enabledIds: Set<String>,
-            defaults: List<String> = DEFAULT_WIDGET_ORDER,
-        ): List<String> {
-            val merged = mergeWidgetOrder(order.joinToString(","), defaults)
-            val active = merged.filter { it in enabledIds }.toMutableList()
-            val from = active.indexOf(widgetId)
-            if (from < 0 || active.isEmpty()) return merged
-            val to = targetActiveIndex.coerceIn(0, active.lastIndex)
-            if (from == to) return merged
-            active.add(to, active.removeAt(from))
-            val activeIterator = active.iterator()
-            return merged.map { id -> if (id in enabledIds) activeIterator.next() else id }
-        }
     }
 
     val clockType: Flow<String> = context.dataStore.data.map { it[CLOCK_TYPE] ?: "FLIP" }
@@ -362,8 +314,18 @@ class AppSettings(private val context: Context) {
     val widgetOrder: Flow<List<String>> = context.dataStore.data.map {
         mergeWidgetOrder(it[WIDGET_ORDER])
     }
-    suspend fun setWidgetOrder(order: List<String>) {
-        context.dataStore.edit { it[WIDGET_ORDER] = mergeWidgetOrder(order.joinToString(",")).joinToString(",") }
+
+    /** Commits Fatto: merged order + all widget states + Custom snapshot in one transaction. */
+    suspend fun saveDashboardLayout(order: List<String>, enabledIds: Set<String>) {
+        val merged = mergeWidgetOrder(order.joinToString(","))
+        context.dataStore.edit { prefs ->
+            prefs[WIDGET_ORDER] = merged.joinToString(",")
+            applyWidgetStates(prefs) { it in enabledIds }
+            // Keep the Custom snapshot aligned with committed states/order so switching
+            // to a preset and back never revives or hides widgets inconsistently.
+            prefs[CUSTOM_SNAPSHOT_JSON] = ScenePresets.encodeSnapshot(snapshotFromPreferences(prefs))
+            prefs[ACTIVE_SCENE] = DashboardScene.CUSTOM.id
+        }
     }
 
     val onThisDayEnabled: Flow<Boolean> = context.dataStore.data.map { it[ON_THIS_DAY_ENABLED] ?: false }

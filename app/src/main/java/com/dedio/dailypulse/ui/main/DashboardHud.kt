@@ -98,11 +98,47 @@ fun QuickControlsBar(
     onToggleRedNight: () -> Unit,
     onTogglePowerSaver: () -> Unit,
     onCycleKeepAwake: () -> Unit,
-    onToggleLayoutEdit: () -> Unit,
+    onStartLayoutEdit: () -> Unit,
+    onFinishLayoutEdit: () -> Unit,
+    onCancelLayoutEdit: () -> Unit,
     onUserInteraction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (visibleAlpha <= 0.02f) return
+
+    if (layoutEditMode) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 60.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color(0xF2141B2D))
+                .border(1.dp, Color(0xFFB388FF).copy(alpha = 0.75f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = strings.widgetReorderInstruction,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancelLayoutEdit, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(strings.widgetReorderCancel, color = Color.White, fontSize = 15.sp)
+            }
+            Button(
+                onClick = onFinishLayoutEdit,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB388FF), contentColor = Color(0xFF171020)),
+            ) {
+                Text(strings.widgetReorderDone, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        return
+    }
 
     Row(
         modifier = modifier
@@ -233,12 +269,12 @@ fun QuickControlsBar(
         )
 
         HudPill(
-            label = if (layoutEditMode) strings.finishDashboardEditLabel else strings.reorderWidgetsLabel,
-            active = layoutEditMode,
+            label = strings.reorderWidgetsLabel,
+            active = false,
             accentColor = Color(0xFFB388FF),
             onClick = {
                 onUserInteraction()
-                onToggleLayoutEdit()
+                onStartLayoutEdit()
             },
         )
     }

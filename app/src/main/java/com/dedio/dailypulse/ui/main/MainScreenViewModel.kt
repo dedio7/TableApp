@@ -505,10 +505,9 @@ class MainScreenViewModel(
         viewModelScope.launch { appSettings.setClockType(type) }
     }
 
-    fun setWidgetOrder(order: List<String>) {
+    fun saveDashboardLayout(order: List<String>, enabledIds: Set<String>) {
         viewModelScope.launch {
-            appSettings.setWidgetOrder(AppSettings.mergeWidgetOrder(order.joinToString(",")))
-            appSettings.markCustomized()
+            appSettings.saveDashboardLayout(order, enabledIds)
         }
     }
 
